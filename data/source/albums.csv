@@ -1,0 +1,13 @@
+﻿album_id,title,artist,genre,year,tags,description,color,color2,shape,source,license,verification
+a1,Blue Hour,서늘,인디 팝,2024,밤에 혼자|비 오는 날,도시의 불빛이 하나둘 켜지는 시간. 낮은 목소리와 느린 기타가 남기는 여백.,#88abc1,#263d6c,orbit,self-authored-fiction,project-demo,fictional
+a2,Soft Landing,Moss Garden,앰비언트,2023,집중|밤에 혼자,"하루의 소음을 조용히 내려놓게 하는, 느리고 넓은 소리의 풍경.",#c0c9a0,#39564c,land,self-authored-fiction,project-demo,fictional
+a3,After the Rain,여울,재즈,2025,비 오는 날|집중,젖은 골목을 천천히 걷듯 흐르는 피아노와 작은 리듬의 대화.,#b8a4d4,#4c4871,rain,self-authored-fiction,project-demo,fictional
+a4,Daylight Radio,Sunday Club,소울,2024,산책|맑은 날,"활짝 열린 창문, 느긋한 그루브. 일상에 햇살을 더하는 소울 사운드.",#f4b36b,#b44e38,sun,self-authored-fiction,project-demo,fictional
+a5,Night Drive,Neon Atlas,일렉트로닉,2022,밤에 혼자|이동 중,반복되는 신시사이저와 도시의 리듬을 따라 밤의 가장자리를 달린다.,#b18de0,#29274d,grid,self-authored-fiction,project-demo,fictional
+a6,작은 숲,이솔,포크,2021,산책|집중,나무 사이로 스며드는 목소리. 소박한 기타와 일상의 작은 이야기들.,#98b18b,#365b3f,land,self-authored-fiction,project-demo,fictional
+a7,Velvet Motion,Luma,알앤비,2025,밤에 혼자|비 오는 날,매끄러운 베이스와 겹겹의 보컬이 만드는 따뜻하고 짙은 움직임.,#db8d9c,#673f58,orbit,self-authored-fiction,project-demo,fictional
+a8,Heatwave,Paper Satellites,인디 록,2023,운동|맑은 날,거친 기타와 맑은 멜로디. 끝나지 않을 여름을 향해 달리는 네 곡.,#ef885b,#8e3034,sun,self-authored-fiction,project-demo,fictional
+a9,Quiet Geometry,Oren Fields,앰비언트,2020,집중|비 오는 날,아주 작은 소리의 변화에 집중하는 시간. 정적인 질감과 규칙적인 여백.,#bac7c7,#526369,grid,self-authored-fiction,project-demo,fictional
+a10,City Bloom,June Arcade,인디 팝,2025,산책|맑은 날,익숙한 거리에서 발견한 낯선 색. 산뜻한 멜로디로 채운 도시 산책.,#d9b5c6,#6d6652,rain,self-authored-fiction,project-demo,fictional
+a11,Still / Moving,The Linen Trio,재즈,2018,집중|비 오는 날,"피아노, 베이스, 드럼. 세 악기가 조심스럽게 주고받는 오래 남는 대화.",#d4bc93,#75634b,orbit,self-authored-fiction,project-demo,fictional
+a12,먼 계절,윤담,포크,2017,밤에 혼자|비 오는 날,지나간 계절의 감정을 담담하게 노래하는 목소리와 어쿠스틱 기타.,#a7b9c5,#4d586b,land,self-authored-fiction,project-demo,fictional
