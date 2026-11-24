@@ -3,7 +3,7 @@ const {JSDOM,VirtualConsole}=require('jsdom');
 const errors=[],vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));vc.on('error',(...a)=>errors.push(a.join(' ')));
 const html=process.argv.includes('--standalone')?fs.readFileSync(path.join(__dirname,'../NEEDLE_미리보기.html'),'utf8'):'<!doctype html><html><body><div id="root"></div></body></html>';
 const standalone=process.argv.includes('--standalone');
-const dom=new JSDOM(html,{url:'https://needle.test',runScripts:standalone?'dangerously':'outside-only',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.scrollTo=()=>{};w.fetch=async()=>({ok:true,json:async()=>JSON.parse(fs.readFileSync(path.join(__dirname,'../public/data/catalog.json'),'utf8'))});}}),w=dom.window;
+const dom=new JSDOM(html,{url:'https://needle.test',runScripts:standalone?'dangerously':'outside-only',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.scrollTo=()=>{};w.fetch=async()=>({ok:true,json:async()=>JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/catalog.json'),'utf8'))});}}),w=dom.window;
 if(!standalone){const script=fs.readdirSync(path.join(__dirname,'../dist/assets')).find(f=>f.endsWith('.js'));w.eval(fs.readFileSync(path.join(__dirname,'../dist/assets',script),'utf8'));}
 const wait=()=>new Promise(r=>setTimeout(r,35));
 const buttons=()=>[...w.document.querySelectorAll('button')];

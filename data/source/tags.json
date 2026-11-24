@@ -1,0 +1,120 @@
+{
+  "version": 2,
+  "tags": [
+    {
+      "id": "rainy",
+      "label": "비 오는 날",
+      "group": "weather"
+    },
+    {
+      "id": "sunny",
+      "label": "맑은 날",
+      "group": "weather"
+    },
+    {
+      "id": "walk",
+      "label": "산책",
+      "group": "activity"
+    },
+    {
+      "id": "focus",
+      "label": "집중",
+      "group": "activity"
+    },
+    {
+      "id": "night-alone",
+      "label": "밤에 혼자",
+      "group": "mood"
+    },
+    {
+      "id": "workout",
+      "label": "운동",
+      "group": "activity"
+    },
+    {
+      "id": "commute",
+      "label": "이동 중",
+      "group": "activity"
+    },
+    {
+      "id": "chill",
+      "label": "느긋하게",
+      "group": "mood"
+    },
+    {
+      "id": "sleep",
+      "label": "잠들기 전",
+      "group": "activity"
+    },
+    {
+      "id": "sad",
+      "label": "울적한 날",
+      "group": "mood"
+    },
+    {
+      "id": "happy",
+      "label": "기분 좋은 날",
+      "group": "mood"
+    },
+    {
+      "id": "party",
+      "label": "파티",
+      "group": "activity"
+    },
+    {
+      "id": "romance",
+      "label": "설렘",
+      "group": "mood"
+    }
+  ],
+  "contexts": {
+    "places": [
+      {
+        "label": "집",
+        "tagId": null
+      },
+      {
+        "label": "카페",
+        "tagId": null
+      },
+      {
+        "label": "산책길",
+        "tagId": "walk"
+      },
+      {
+        "label": "대중교통",
+        "tagId": "commute"
+      },
+      {
+        "label": "작업 공간",
+        "tagId": "focus"
+      }
+    ],
+    "weather": [
+      {
+        "label": "비 오는 날",
+        "tagId": "rainy",
+        "energy": 25,
+        "mood": 40
+      },
+      {
+        "label": "맑은 날",
+        "tagId": "sunny",
+        "energy": 60,
+        "mood": 75
+      },
+      {
+        "label": "흐린 날",
+        "tagId": null,
+        "energy": 25,
+        "mood": 40
+      },
+      {
+        "label": "눈 오는 날",
+        "tagId": null,
+        "energy": 25,
+        "mood": 40
+      }
+    ]
+  }
+}

@@ -5,3 +5,11 @@ __pycache__/
 .env
 .env.local
 *.tmp
+
+# 생성물: python/catalog.py build, npm run build 로 다시 만든다.
+# public/data/catalog.json 은 Python 없이 앱을 실행하기 위해 커밋한다.
+data/generated/
+dist/
+
+# 외부 원본 데이터셋(재배포하지 않음). 받는 방법은 README '카탈로그 데이터' 참고
+data/raw/

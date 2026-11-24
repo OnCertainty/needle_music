@@ -1,5 +1,6 @@
 {
-  "version": 1,
+  "version": 3,
+  "source": "maharshipandya/spotify-tracks-dataset@635b034",
   "features": [
     {
       "id": "energy",
@@ -8,7 +9,7 @@
       "max": 1,
       "enabled": true,
       "weight": 1,
-      "description": "0 차분함 ↔ 1 활동적. 데모 편집값, 음원 분석 결과 아님"
+      "description": "0 차분함 ↔ 1 활동적. Spotify energy"
     },
     {
       "id": "mood",
@@ -17,7 +18,7 @@
       "max": 1,
       "enabled": true,
       "weight": 1,
-      "description": "0 어두움 ↔ 1 밝음. 데모 편집값"
+      "description": "0 어두움 ↔ 1 밝음. Spotify valence"
     },
     {
       "id": "acoustic",
@@ -26,7 +27,7 @@
       "max": 1,
       "enabled": true,
       "weight": 1,
-      "description": "미측정 슬롯"
+      "description": "Spotify acousticness"
     },
     {
       "id": "vocal",
@@ -35,7 +36,7 @@
       "max": 1,
       "enabled": true,
       "weight": 1,
-      "description": "미측정 슬롯"
+      "description": "1 − Spotify instrumentalness"
     },
     {
       "id": "rhythm",
@@ -44,16 +45,25 @@
       "max": 1,
       "enabled": true,
       "weight": 1,
-      "description": "미측정 슬롯"
+      "description": "Spotify danceability"
     },
     {
-      "id": "warmth",
-      "label": "따뜻함",
+      "id": "tempo",
+      "label": "템포",
       "min": 0,
       "max": 1,
       "enabled": true,
-      "weight": 1,
-      "description": "미측정 슬롯"
+      "weight": 0.5,
+      "description": "BPM을 데이터셋 1~99 백분위(66.4~193.7 BPM)로 0~1 정규화, 범위 밖은 0/1로 자름"
+    },
+    {
+      "id": "loudness",
+      "label": "음량",
+      "min": 0,
+      "max": 1,
+      "enabled": true,
+      "weight": 0.5,
+      "description": "dB를 데이터셋 1~99 백분위(-28.4~-1.6 dB)로 0~1 정규화, 범위 밖은 0/1로 자름"
     }
   ]
 }

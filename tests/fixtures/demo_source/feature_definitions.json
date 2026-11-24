@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "features": [
+    {
+      "id": "energy",
+      "label": "에너지",
+      "min": 0,
+      "max": 1,
+      "enabled": true,
+      "weight": 1,
+      "description": "0 차분함 ↔ 1 활동적. 데모 편집값, 음원 분석 결과 아님"
+    },
+    {
+      "id": "mood",
+      "label": "밝기",
+      "min": 0,
+      "max": 1,
+      "enabled": true,
+      "weight": 1,
+      "description": "0 어두움 ↔ 1 밝음. 데모 편집값"
+    },
+    {
+      "id": "acoustic",
+      "label": "어쿠스틱 성향",
+      "min": 0,
+      "max": 1,
+      "enabled": true,
+      "weight": 1,
+      "description": "미측정 슬롯"
+    },
+    {
+      "id": "vocal",
+      "label": "보컬 중심",
+      "min": 0,
+      "max": 1,
+      "enabled": true,
+      "weight": 1,
+      "description": "미측정 슬롯"
+    },
+    {
+      "id": "rhythm",
+      "label": "리듬 중심",
+      "min": 0,
+      "max": 1,
+      "enabled": true,
+      "weight": 1,
+      "description": "미측정 슬롯"
+    },
+    {
+      "id": "warmth",
+      "label": "따뜻함",
+      "min": 0,
+      "max": 1,
+      "enabled": true,
+      "weight": 1,
+      "description": "미측정 슬롯"
+    }
+  ]
+}
