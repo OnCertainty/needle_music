@@ -67,6 +67,9 @@ class ImportSpotifyTests(unittest.TestCase):
         albums = pd.read_csv(self.out / 'albums.csv', dtype=str, keep_default_na=False)
         self.assertEqual(albums.primary_genre[0], 'K-팝')
         self.assertEqual(albums.year[0], '')
+        self.assertEqual((albums.genre_family[0], albums.region[0], albums.instrumentation[0]), ('팝', 'K', ''))
+        self.assertEqual(albums.popularity[0], '90')  # 수록곡 인기도의 최댓값
+        self.assertFalse((self.out / 'excitement_model.json').exists())  # 학습 곡이 부족하면 모델 없음
 
         f = pd.read_csv(self.out / 'track_features.csv').set_index('track_id').drop(columns='source')
         self.assertTrue(((f >= 0) & (f <= 1)).all().all())
@@ -84,6 +87,8 @@ class ImportSpotifyTests(unittest.TestCase):
         self.assertEqual(result['tracks'], 4)
         catalog = json.loads((self.path / 'public/catalog.json').read_text(encoding='utf8'))
         self.assertIsNone(catalog['albums'][0]['year'])
+        self.assertEqual((catalog['albums'][0]['popularity'], catalog['albums'][0]['genreFamily']), (90, '팝'))
+        self.assertIsNone(catalog['albums'][0]['excitement'])
         self.assertEqual(len(catalog['tracks'][3]['artistIds']), 2)
 
     def test_spotify_cache_merge(self):
@@ -147,6 +152,53 @@ class ImportSpotifyTests(unittest.TestCase):
         self.assertFalse(pd.isna(new1.tempo))  # 실측값이면 tempo 도 포함
         tracks = pd.read_csv(self.out / 'tracks.csv', dtype=str, keep_default_na=False).set_index('track_id')
         self.assertEqual(tracks.isrc['new1'], 'KRA012345678')  # ReccoBeats 의 ISRC (대문자로 정리)
+
+
+class PopularityAndFacetTests(unittest.TestCase):
+    def test_album_popularity_ignores_zero(self):
+        from import_spotify import album_popularity
+        self.assertEqual(album_popularity([0, 40, float('nan'), 72]), 72)
+        self.assertEqual(album_popularity([0, 0]), '')
+
+    def test_most_common_label(self):
+        from import_spotify import most_common, REGION_LABELS
+        self.assertEqual(most_common(['k-pop', 'pop', 'j-pop', 'k-pop'], REGION_LABELS), 'K')
+        self.assertEqual(most_common(['pop'], REGION_LABELS), '')
+
+    def test_every_style_label_has_family(self):
+        from import_spotify import GENRE_LABELS, GENRE_FAMILY, FAMILY_LABELS, has_style
+        styles = [g for g in GENRE_LABELS if has_style(g)]
+        self.assertEqual([g for g in styles if g not in GENRE_FAMILY], [])
+        self.assertTrue(set(GENRE_FAMILY.values()) <= set(FAMILY_LABELS))
+
+    def test_excitement_score(self):
+        from catalog import excitement
+        model = {'intercept': -1.0, 'coefficients': {'energy': 2.0}, 'means': {'energy': 0.5}}
+        self.assertAlmostEqual(excitement(model, {'energy': 1.0}), 0.7311, places=4)
+        self.assertEqual(excitement(model, {'energy': None}), 0.5)  # 결측은 학습 평균
+        self.assertIsNone(excitement(None, {'energy': 1.0}))
+
+
+class GenreFillTests(unittest.TestCase):
+    def test_style_label_beats_instrumentation(self):
+        from import_spotify import primary_genre
+        self.assertEqual(primary_genre(['piano', 'piano', 'rock']), 'rock')
+        self.assertEqual(primary_genre(['piano', 'chill']), 'piano')  # 스타일이 없으면 편성 라벨
+        self.assertEqual(primary_genre(['chill', 'chill', 'sad']), 'chill')
+
+    def test_fill_rules(self):
+        from import_spotify import fill_missing_styles
+        rec = lambda aid, code, vocal=0.9: {'album_id': aid, 'genre_code': code, 'genre': code, 'vocal': vocal}
+        records = [rec('a', 'rock'), rec('b', 'rock'), rec('c', 'piano'),          # c: 같은 아티스트(X)의 스타일 → 록
+                   rec('d', 'piano', vocal=0.05), rec('e', 'guitar', vocal=0.1),  # d, e: 연주곡
+                   rec('f', 'piano', vocal=0.9), rec('g', 'acoustic', vocal=0.05), rec('h', 'chill')]  # f, g, h: 그대로
+        artist = {'a': 'X', 'b': 'X', 'c': 'X', 'd': 'Y', 'e': 'Z', 'f': 'W', 'g': 'V', 'h': 'U'}
+        changes = fill_missing_styles(records, artist)
+        self.assertEqual(changes, {'c': ('piano', 'rock', 'same-artist'), 'd': ('piano', 'instrumental', 'instrumental'),
+                                   'e': ('guitar', 'instrumental', 'instrumental')})
+        by = {r['album_id']: r for r in records}
+        self.assertEqual((by['c']['genre'], by['d']['genre']), ('록', '연주곡'))
+        self.assertEqual([by[k]['genre_code'] for k in 'fgh'], ['piano', 'acoustic', 'chill'])
 
 
 if __name__ == '__main__':

@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "features": [
+    "energy",
+    "mood",
+    "acoustic",
+    "vocal",
+    "rhythm",
+    "tempo",
+    "loudness"
+  ],
+  "intercept": -11.429826,
+  "coefficients": {
+    "energy": 6.550291,
+    "mood": 0.036177,
+    "acoustic": -3.417957,
+    "vocal": 1.976262,
+    "rhythm": 0.620069,
+    "tempo": 1.176989,
+    "loudness": 7.047402
+  },
+  "means": {
+    "energy": 0.624091,
+    "mood": 0.41986,
+    "acoustic": 0.317844,
+    "vocal": 0.732848,
+    "rhythm": 0.601337,
+    "tempo": 0.438167,
+    "loudness": 0.718477
+  },
+  "positiveLabels": [
+    "party",
+    "dance",
+    "happy",
+    "edm"
+  ],
+  "negativeLabels": [
+    "sleep",
+    "sad",
+    "study",
+    "chill"
+  ],
+  "trainingTracks": 7284,
+  "trainingAuc": 0.9634
+}

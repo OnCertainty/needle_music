@@ -29,9 +29,40 @@ GENRE_LABELS = {
     'alt-rock': '얼터너티브 록', 'dance': '댄스', 'chill': '칠아웃',
     # 선정 앨범의 곡이 다른 장르에도 속해 대표 장르가 된 경우
     'grunge': '그런지', 'trip-hop': '트립합', 'garage': '개러지', 'swedish': '스웨디시 팝', 'funk': '펑크(Funk)',
-    'punk': '펑크 록', 'mpb': 'MPB', 'ska': '스카', 'j-rock': 'J-록', 'rockabilly': '로커빌리', 'guitar': '기타 연주',
+    'punk': '펑크 록', 'punk-rock': '펑크 록', 'mpb': 'MPB', 'ska': '스카', 'j-rock': 'J-록', 'rockabilly': '로커빌리', 'guitar': '기타 연주',
     'sad': '새드', 'british': '브리티시', 'blues': '블루스', 'country': '컨트리', 'house': '하우스', 'edm': 'EDM',
+    'instrumental': '연주곡',  # 스타일 결측 보완 규칙 2로만 붙는 장르
 }
+# 편성(악기) 라벨: 스타일이 아니므로 스타일 라벨이 하나라도 있으면 대표 장르가 되지 않는다.
+INSTRUMENTATION = {'acoustic', 'piano', 'guitar'}
+# 스타일 결측 보완 (대표 장르가 편성·상황 라벨뿐인 앨범)
+#  규칙 1: 같은 대표 아티스트의 다른 앨범 대표 스타일 중 최다 (검증: 스타일이 있는 앨범에서 90% 일치)
+#  규칙 2: 피아노·기타 라벨이고 앨범 평균 보컬(1 − instrumentalness) < 0.2 → 연주곡
+#  둘 다 해당하지 않으면 기존 라벨을 그대로 둔다.
+INSTRUMENTAL_VOCAL_MAX = 0.2
+# 계열(스타일의 상위 분류). 스타일 장르에만 붙는다. 새 스타일 라벨이 들어오면 여기에 추가해야 빌드된다.
+FAMILY_LABELS = ['팝', '전자', '포크', '록', '알앤비', '힙합', '재즈', '연주곡']
+GENRE_FAMILY = {
+    'pop': '팝', 'k-pop': '팝', 'j-pop': '팝', 'indie': '팝', 'indie-pop': '팝', 'synth-pop': '팝', 'dance': '팝',
+    'swedish': '팝', 'mpb': '팝',
+    'electronic': '전자', 'ambient': '전자', 'trip-hop': '전자', 'house': '전자', 'edm': '전자',
+    'folk': '포크', 'singer-songwriter': '포크', 'country': '포크',
+    'rock': '록', 'alt-rock': '록', 'grunge': '록', 'garage': '록', 'punk': '록', 'punk-rock': '록', 'ska': '록',
+    'j-rock': '록', 'rockabilly': '록', 'british': '록',
+    'r-n-b': '알앤비', 'soul': '알앤비', 'funk': '알앤비',
+    'hip-hop': '힙합',
+    'jazz': '재즈', 'blues': '재즈',
+    'instrumental': '연주곡',
+}
+# 지역: 데이터셋 라벨 중 지역·언어를 뜻하는 것 (앨범 곡들에서 가장 많이 나온 값 하나)
+REGION_LABELS = {'k-pop': 'K', 'j-pop': 'J', 'j-rock': 'J', 'anime': 'J', 'indian': 'IN', 'pop-film': 'IN',
+                 'swedish': 'SE', 'french': 'FR', 'german': 'DE', 'spanish': 'ES', 'turkish': 'TR',
+                 'brazil': 'BR', 'mpb': 'BR'}
+INSTRUMENTATION_LABELS = {'piano': '피아노', 'guitar': '기타', 'acoustic': '어쿠스틱'}
+# '신나는' 점수: 상황 라벨로 학습한 로지스틱 회귀 (곡 특성 0~1 척도)
+EXCITE_POSITIVE = ['party', 'dance', 'happy', 'edm']
+EXCITE_NEGATIVE = ['sleep', 'sad', 'study', 'chill']
+MIN_EXCITE_CLASS = 50
 # 상황성 장르 -> 앨범 태그 (tags.json 의 id)
 SITUATIONAL = {
     'study': 'focus', 'chill': 'chill', 'sleep': 'sleep', 'sad': 'sad', 'happy': 'happy', 'party': 'party', 'romance': 'romance',
@@ -100,11 +131,85 @@ def select(unique):
 
 
 def primary_genre(album_genres):
-    """상황성 장르를 제외하고 가장 많이 나온 장르. 동률이면 CORE_GENRES 순서. 상황성 장르뿐이면 그중 최다."""
+    """스타일 라벨 중 가장 많이 나온 장르. 동률이면 CORE_GENRES 순서.
+    스타일 라벨이 없으면 편성 라벨, 그것도 없으면 상황성 라벨 중 최다 (이 경우 fill_missing_styles 가 보완)."""
     counts = pd.Series(album_genres).value_counts()
     rank = lambda g: (counts[g], g in CORE_GENRES, -CORE_GENRES.index(g) if g in CORE_GENRES else 0)
-    real = [g for g in counts.index if g not in SITUATIONAL]
-    return max(real or list(counts.index), key=rank)
+    style = [g for g in counts.index if g not in SITUATIONAL and g not in INSTRUMENTATION]
+    inst = [g for g in counts.index if g in INSTRUMENTATION]
+    return max(style or inst or list(counts.index), key=rank)
+
+
+def most_common(labels, mapping):
+    """album_genres 에서 mapping 에 있는 라벨을 값으로 바꿔 가장 많이 나온 값. 동률이면 이름순. 없으면 ''."""
+    counts = pd.Series([mapping[g] for g in labels if g in mapping]).value_counts()
+    return '' if counts.empty else sorted(counts.index, key=lambda v: (-counts[v], v))[0]
+
+
+def album_popularity(values):
+    """수록곡 데이터셋 인기도(0~100)의 최댓값. 0 은 같은 곡 다른 판본에서 흔해 결측으로 본다."""
+    values = [v for v in values if pd.notna(v) and v > 0]
+    return int(max(values)) if values else ''
+
+
+def fit_excitement(df, tempo_bounds, loud_bounds, l2=1.0, iterations=50):
+    """신나는 곡(EXCITE_POSITIVE) vs 아닌 곡(EXCITE_NEGATIVE) 로지스틱 회귀 (뉴턴법, L2). 양쪽에 다 있는 곡은 제외."""
+    rows = df[df.track_genre.isin(EXCITE_POSITIVE + EXCITE_NEGATIVE)]
+    label = rows.groupby('track_id').track_genre.agg(lambda g: frozenset(x in EXCITE_POSITIVE for x in g))
+    label = label[label.map(len) == 1].map(lambda v: int(next(iter(v))))
+    rows = rows.drop_duplicates('track_id').set_index('track_id').loc[label.index].reset_index()
+    X = feature_frame(rows, tempo_bounds, loud_bounds)[FEATURE_COLUMNS].to_numpy(float)
+    y = label.loc[rows.track_id].to_numpy(float)
+    if min(y.sum(), len(y) - y.sum()) < MIN_EXCITE_CLASS:  # 학습할 곡이 부족하면 모델을 만들지 않는다
+        return None
+    mean, std = X.mean(0), X.std(0)
+    Z = np.hstack([np.ones((len(X), 1)), (X - mean) / std])
+    w = np.zeros(Z.shape[1]); reg = np.eye(len(w)) * l2; reg[0, 0] = 0
+    for _ in range(iterations):
+        p = 1 / (1 + np.exp(-Z @ w))
+        step = np.linalg.solve(Z.T @ (Z * (p * (1 - p))[:, None]) + reg, Z.T @ (p - y) + reg @ w)
+        w -= step
+        if np.abs(step).max() < 1e-8:
+            break
+    score = Z @ w
+    order = np.argsort(score); ranks = np.empty(len(score)); ranks[order] = np.arange(1, len(score) + 1)
+    pos = y.sum()
+    auc = (ranks[y == 1].sum() - pos * (pos + 1) / 2) / (pos * (len(y) - pos))
+    coef = w[1:] / std  # 0~1 특성에 바로 곱할 수 있게 표준화를 풀어 둔다
+    return {'version': 1, 'features': FEATURE_COLUMNS, 'intercept': round(float(w[0] - (coef * mean).sum()), 6),
+            'coefficients': {f: round(float(c), 6) for f, c in zip(FEATURE_COLUMNS, coef)},
+            'means': {f: round(float(m), 6) for f, m in zip(FEATURE_COLUMNS, mean)},
+            'positiveLabels': EXCITE_POSITIVE, 'negativeLabels': EXCITE_NEGATIVE,
+            'trainingTracks': int(len(y)), 'trainingAuc': round(float(auc), 4)}
+
+
+def has_style(genre):
+    return genre not in SITUATIONAL and genre not in INSTRUMENTATION
+
+
+def fill_missing_styles(records, primary_artist):
+    """대표 장르가 편성·상황 라벨뿐인 앨범에 규칙 1(같은 아티스트) → 규칙 2(연주곡)를 적용한다.
+    records: genre_code, vocal 을 가진 dict 목록(제자리 수정). primary_artist: album_id -> 대표 아티스트 키.
+    반환: {album_id: (이전 장르 코드, 새 장르 코드, 규칙)}"""
+    by_artist = {}
+    for r in records:
+        if has_style(r['genre_code']):
+            by_artist.setdefault(primary_artist[r['album_id']], []).append(r['genre_code'])
+    changes = {}
+    for r in records:
+        code = r['genre_code']
+        if has_style(code):
+            continue
+        styles = by_artist.get(primary_artist[r['album_id']])
+        if styles:
+            new, rule = primary_genre(styles), 'same-artist'
+        elif code in ('piano', 'guitar') and r['vocal'] < INSTRUMENTAL_VOCAL_MAX:
+            new, rule = 'instrumental', 'instrumental'
+        else:
+            continue
+        changes[r['album_id']] = (code, new, rule)
+        r['genre_code'], r['genre'] = new, GENRE_LABELS.get(new, new)
+    return changes
 
 
 def describe(f):
@@ -183,7 +288,11 @@ def build_source(raw_path=RAW, out=ROOT / 'data/source', spotify_cache=SPOTIFY_C
         genre = primary_genre(album_genres)
         means = {'energy': group.energy.mean(), 'mood': group.valence.mean(), 'acoustic': group.acousticness.mean(),
                  'vocal': 1 - group.instrumentalness.mean(), 'bpm': group.tempo.mean()}
-        record = {'album_id': aid, 'genre': GENRE_LABELS.get(genre, genre), 'description': describe(means),
+        record = {'album_id': aid, 'genre': GENRE_LABELS.get(genre, genre), 'genre_code': genre, 'vocal': means['vocal'],
+                  'popularity': album_popularity(group.popularity),
+                  'region': most_common(album_genres, REGION_LABELS),
+                  'instrumentation': most_common(album_genres, INSTRUMENTATION_LABELS),
+                  'description': describe(means),
                   'tags': sorted({SITUATIONAL[g] for g in album_genres if g in SITUATIONAL}),
                   'title': group.album_name.iloc[0], 'year': '', 'cover_url': '', 'spotify_id': '', 'enriched': False}
         group = group.sort_values('popularity', ascending=False, kind='stable')
@@ -237,11 +346,17 @@ def build_source(raw_path=RAW, out=ROOT / 'data/source', spotify_cache=SPOTIFY_C
         counts = display.setdefault(entity(name, spid), {})
         counts[name] = counts.get(name, 0) + 1
     artist_id = {e: short_id('ar', e) for e in display}
+    genre_fills = fill_missing_styles(records, {r['album_id']: entity(*r['album_artists'][0]) for r in records})
+    unmapped = sorted({r['genre_code'] for r in records if has_style(r['genre_code']) and r['genre_code'] not in GENRE_FAMILY})
+    if unmapped:
+        raise ValueError(f'계열이 정해지지 않은 스타일 라벨: {unmapped} (GENRE_FAMILY 에 추가하세요)')
 
     albums, album_artists, album_tags, track_rows, track_artists, used_tracks, measured = [], [], [], [], [], set(), {}
     for r in records:
         aid = r['album_id']
         albums.append({'album_id': aid, 'title': r['title'], 'year': r['year'], 'primary_genre': r['genre'],
+                       'genre_family': GENRE_FAMILY.get(r['genre_code'], '') if has_style(r['genre_code']) else '',
+                       'region': r['region'], 'instrumentation': r['instrumentation'], 'popularity': r['popularity'],
                        'description': r['description'], 'cover_url': r['cover_url'], 'spotify_id': r['spotify_id'],
                        'source': DATASET + (' + Spotify Web API' if r['enriched'] else ''),
                        'license': 'BSD (dataset card); audio features' + (', tracklist and cover' if r['enriched'] else '') + ' from Spotify',
@@ -279,7 +394,14 @@ def build_source(raw_path=RAW, out=ROOT / 'data/source', spotify_cache=SPOTIFY_C
     definitions = feature_definitions(tempo_bounds, loud_bounds)
     tags = tag_vocabulary(out)
     write_csv(out / 'artists.csv', artists, ['artist_id', 'name', 'spotify_id'])
-    write_csv(out / 'albums.csv', albums, ['album_id', 'title', 'year', 'primary_genre', 'description', 'cover_url', 'spotify_id', 'source', 'license', 'verification'])
+    write_csv(out / 'albums.csv', albums, ['album_id', 'title', 'year', 'primary_genre', 'genre_family', 'region', 'instrumentation',
+                                           'popularity', 'description', 'cover_url', 'spotify_id', 'source', 'license', 'verification'])
+    excitement = fit_excitement(df, tempo_bounds, loud_bounds)
+    model_file = out / 'excitement_model.json'
+    if excitement:
+        model_file.write_text(json.dumps(excitement, ensure_ascii=False, indent=2) + chr(10), encoding='utf8')
+    else:
+        model_file.unlink(missing_ok=True)
     write_csv(out / 'album_artists.csv', album_artists, ['album_id', 'artist_id', 'position'])
     write_csv(out / 'tracks.csv', track_rows, ['track_id', 'album_id', 'title', 'position', 'duration_ms', 'isrc'])
     write_csv(out / 'track_artists.csv', track_artists, ['track_id', 'artist_id', 'position'])
@@ -306,6 +428,10 @@ def build_source(raw_path=RAW, out=ROOT / 'data/source', spotify_cache=SPOTIFY_C
         'artists': len(artists), 'albumsWithTags': len({t['album_id'] for t in album_tags}),
         'tempoBoundsBpm': tempo_bounds, 'loudnessBoundsDb': loud_bounds,
         'genres': pd.Series([a['primary_genre'] for a in albums]).value_counts().to_dict(),
+        'genreFills': pd.Series([rule for aid, (_, _, rule) in genre_fills.items() if aid in filled]).value_counts().to_dict(),
+        'albumsWithPopularity': sum(a['popularity'] != '' for a in albums),
+        'excitementModel': {k: excitement[k] for k in ('trainingTracks', 'trainingAuc')} if excitement else None,
+        'albumsWithoutStyle': sum(1 for r in records if r['album_id'] in filled and not has_style(r['genre_code'])),
     }
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return report

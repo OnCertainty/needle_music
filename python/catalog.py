@@ -4,7 +4,7 @@
 """
 from pathlib import Path
 from contextlib import closing
-import argparse, colorsys, json, os, re, sqlite3, zlib
+import argparse, colorsys, json, math, os, re, sqlite3, zlib
 import numpy as np
 import pandas as pd
 
@@ -18,14 +18,18 @@ HEX = re.compile(r'^#[0-9a-fA-F]{6}$')
 
 COLUMNS = {
     'artists': ['artist_id', 'name', 'spotify_id'],
-    'albums': ['album_id', 'title', 'year', 'primary_genre', 'description', 'cover_url', 'spotify_id', 'source', 'license', 'verification'],
+    'albums': ['album_id', 'title', 'year', 'primary_genre', 'genre_family', 'region', 'instrumentation', 'popularity',
+               'description', 'cover_url', 'spotify_id', 'source', 'license', 'verification'],
     'album_artists': ['album_id', 'artist_id', 'position'],  # 피처링은 track_artists 에만
     'tracks': ['track_id', 'album_id', 'title', 'position', 'duration_ms', 'isrc'],  # Spotify 곡은 track_id = Spotify 곡 ID
     'track_artists': ['track_id', 'artist_id', 'position'],
     'album_tags': ['album_id', 'tag_id', 'source'],
     'album_style': ['album_id', 'color', 'color2', 'shape'],
 }
-OPTIONAL = {'album_style', 'track_artists'}  # 없으면: 표시 색 자동 생성 / 곡 아티스트 = 앨범 아티스트
+OPTIONAL = {'album_style', 'track_artists'}
+# 없어도 되는 열 (예전 원본 호환): 빈칸으로 채운다
+OPTIONAL_COLUMNS = {'albums': ['genre_family', 'region', 'instrumentation', 'popularity']}
+FAMILIES = ['팝', '전자', '포크', '록', '알앤비', '힙합', '재즈', '연주곡']  # 없으면: 표시 색 자동 생성 / 곡 아티스트 = 앨범 아티스트
 
 
 def fail(message):
@@ -39,8 +43,13 @@ def read_table(source, name):
             return pd.DataFrame(columns=COLUMNS[name], dtype=str)
         fail(f'{name}.csv 파일이 없습니다')
     df = pd.read_csv(path, dtype=str, keep_default_na=False, encoding='utf-8-sig')
-    if set(df.columns) != set(COLUMNS[name]):
+    optional = OPTIONAL_COLUMNS.get(name, [])
+    required = set(COLUMNS[name]) - set(optional)
+    if not required <= set(df.columns) <= set(COLUMNS[name]):
         fail(f'{name}.csv 헤더 오류: {list(df.columns)} (필요: {COLUMNS[name]})')
+    for column in optional:
+        if column not in df.columns:
+            df[column] = ''
     return df[COLUMNS[name]].apply(lambda col: col.str.strip())
 
 
@@ -162,6 +171,11 @@ def load(source=ROOT / 'data/source'):
     for df, name in ((artists, 'artists'), (albums, 'albums'), (tracks, 'tracks')):
         check_external_ids(df, name)
     albums['year'] = positive_int(albums, 'year', 'albums', upper=2100, allow_blank=True)  # 미상은 빈칸
+    pop = albums.popularity
+    if not pop.map(lambda v: v == '' or (v.isdigit() and 0 <= int(v) <= 100)).all():
+        fail('albums.popularity: 0~100 정수 또는 빈칸')
+    if not albums.genre_family.map(lambda v: v == '' or v in FAMILIES).all():
+        fail(f'albums.genre_family: {FAMILIES} 중 하나 또는 빈칸')
     if not albums.cover_url.map(lambda u: u == '' or u.startswith('https://')).all():
         fail('albums.cover_url: https:// 주소 또는 빈칸이어야 합니다')
 
@@ -215,7 +229,11 @@ def load(source=ROOT / 'data/source'):
     if not style['shape'].isin(SHAPES).all():
         fail(f'album_style.shape: {SHAPES} 중 하나여야 합니다')
 
-    return {**t, 'definitions': defs, 'tags': vocab}
+    model_path = source / 'excitement_model.json'
+    model = json.loads(model_path.read_text(encoding='utf8')) if model_path.exists() else None
+    if model and set(model['coefficients']) - set(feature_ids):
+        fail('excitement_model.json: 특성 정의에 없는 특성을 씁니다')
+    return {**t, 'definitions': defs, 'tags': vocab, 'excitement': model}
 
 
 def aggregate(data):
@@ -246,6 +264,15 @@ def derive_style(album_id, features):
     }
 
 
+def excitement(model, features):
+    """excitement_model.json(로지스틱 회귀)을 앨범 특성에 적용한 '신나는' 점수 0~1. 모델이 없으면 None."""
+    if not model:
+        return None
+    z = model['intercept'] + sum(c * (features.get(f) if features.get(f) is not None else model['means'][f])
+                                 for f, c in model['coefficients'].items())
+    return round(1 / (1 + math.exp(-z)), 4)
+
+
 def external_ids(row, columns):
     camel = {'spotify_id': 'spotifyId', 'isrc': 'isrc'}
     return {camel[c]: row[c] for c in columns if row.get(c)}
@@ -270,6 +297,9 @@ def to_payload(data, ids, track_matrix, album_matrix, support):
         style = {**styles[aid], 'derived': False} if aid in styles else derive_style(aid, features)
         albums.append({
             'id': aid, 'title': row.title, 'year': None if pd.isna(row.year) else int(row.year), 'primaryGenre': row.primary_genre,
+            'genreFamily': row.genre_family or None, 'region': row.region or None, 'instrumentation': row.instrumentation or None,
+            'popularity': int(row.popularity) if row.popularity else None,
+            'excitement': excitement(data.get('excitement'), features),
             'description': row.description, 'coverUrl': row.cover_url or None, 'artistIds': album_artists[aid], 'tagIds': album_tags.get(aid, []),
             'externalIds': external_ids(row, ('spotify_id',)),
             'provenance': {'source': row.source, 'license': row.license, 'verification': row.verification},
@@ -314,6 +344,7 @@ def write_sqlite(path, data, album_matrix, support):
 PRAGMA foreign_keys=ON;
 CREATE TABLE artists(artist_id TEXT PRIMARY KEY, name TEXT NOT NULL, spotify_id TEXT);
 CREATE TABLE albums(album_id TEXT PRIMARY KEY, title TEXT NOT NULL, year INTEGER, primary_genre TEXT NOT NULL,
+  genre_family TEXT, region TEXT, instrumentation TEXT, popularity INTEGER CHECK(popularity BETWEEN 0 AND 100),
   description TEXT, cover_url TEXT, spotify_id TEXT, source TEXT, license TEXT, verification TEXT);
 CREATE TABLE album_artists(album_id TEXT REFERENCES albums, artist_id TEXT REFERENCES artists, position INTEGER,
   PRIMARY KEY(album_id, artist_id));

@@ -1,14 +1,18 @@
 // Read-only catalog. Build through python/catalog.py; no user writes here.
 // catalog.json schema v2: artists / albums(artistIds, tagIds, style, features) / tracks / tags / contexts.
+import {buildIndex,albumSimilarity,FACET_WEIGHTS} from './recommender.mjs';
 export const CATALOG_SCHEMA_VERSION=2;
 export let ALBUMS=[],BYID={},TRACKS=[],TRACKBYID={},GENRES=[],featureDefinitions=[],ARTISTS=[],ARTISTBYID={},TAGS=[],TAGBYID={},CONTEXTS={places:[],weather:[]};
 const SHAPES=['orbit','land','rain','sun','grid'];
+// 추천·유사도 계산용 앨범 벡터 (카탈로그를 다시 읽으면 새로 만든다)
+let INDEX=null;
+export const recommendIndex=()=>INDEX??=buildIndex(ALBUMS,featureDefinitions);
 export async function initializeCatalog(){
  const response=await fetch(`${import.meta.env?.BASE_URL||'/'}data/catalog.json`);
  if(!response.ok)throw new Error(`카탈로그 로딩 실패 (${response.status})`);
  const c=await response.json();
  if(c.schemaVersion!==CATALOG_SCHEMA_VERSION||!c.albums?.length)throw new Error(`지원하지 않거나 비어 있는 카탈로그 (schemaVersion ${c.schemaVersion}, 필요 ${CATALOG_SCHEMA_VERSION}). python python/catalog.py build 를 다시 실행하세요.`);
- featureDefinitions=c.featureDefinitions;
+ featureDefinitions=c.featureDefinitions;INDEX=null;
  TAGS=c.tags;TAGBYID=Object.fromEntries(TAGS.map(t=>[t.id,t]));CONTEXTS=c.contexts;
  ARTISTS=c.artists.map(a=>({...a,albumIds:[]}));ARTISTBYID=Object.fromEntries(ARTISTS.map(a=>[a.id,a]));
  const tracksOf=Object.groupBy?Object.groupBy(c.tracks,t=>t.albumId):c.tracks.reduce((m,t)=>((m[t.albumId]??=[]).push(t),m),{});
@@ -45,13 +49,12 @@ export function searchCatalog(query='',genre='전체'){
   artists:ARTISTS.filter(ar=>(genre==='전체'||ar.genres.includes(genre))&&norm(ar.name).includes(q)),
  };
 }
-// 오디오 특성(가중 유클리드 거리)이 가까운 앨범. 같은 장르·같은 아티스트면 조금 더 가깝게 본다.
+// 비슷한 앨범: 추천과 같은 앨범 벡터(오디오 특성 z점수 + 스타일·계열·지역·편성)의 코사인 유사도 순.
 export function similarAlbums(album,count=3,exclude=new Set()){
- const defs=featureDefinitions.filter(d=>d.enabled&&d.weight>0);
- const distance=b=>{let sum=0,weight=0;for(const d of defs){const x=album.features[d.id],y=b.features[d.id];if(x==null||y==null)continue;sum+=d.weight*(x-y)**2;weight+=d.weight;}return weight?Math.sqrt(sum/weight):1;};
+ const index=recommendIndex(),base=index.items.get(album.id);if(!base)return [];
  return ALBUMS.filter(b=>b.id!==album.id&&!exclude.has(b.id))
-  .map(b=>({b,score:distance(b)-(b.genre===album.genre?0.08:0)-(b.artistIds.some(id=>album.artistIds.includes(id))?0.04:0)}))
-  .sort((x,y)=>x.score-y.score).slice(0,count).map(x=>x.b);
+  .map(b=>({b,score:albumSimilarity(base,index.items.get(b.id),FACET_WEIGHTS)}))
+  .sort((x,y)=>y.score-x.score||x.b.id.localeCompare(y.b.id)).slice(0,count).map(x=>x.b);
 }
 export function featureSearch(target){
  const keys=featureDefinitions.filter(d=>d.enabled&&target[d.id]!=null&&target[d.id]!=='').map(d=>d.id);
