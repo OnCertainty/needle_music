@@ -1,18 +1,18 @@
 // Read-only catalog. Build through python/catalog.py; no user writes here.
 // catalog.json schema v2: artists / albums(artistIds, tagIds, style, features) / tracks / tags / contexts.
-import {buildIndex,albumSimilarity,FACET_WEIGHTS} from './recommender.mjs';
+import {buildIndex,albumSimilarity,FACET_WEIGHTS,rankAlbums} from './recommender.mjs';
 export const CATALOG_SCHEMA_VERSION=2;
 export let ALBUMS=[],BYID={},TRACKS=[],TRACKBYID={},GENRES=[],featureDefinitions=[],ARTISTS=[],ARTISTBYID={},TAGS=[],TAGBYID={},CONTEXTS={places:[],weather:[]};
 const SHAPES=['orbit','land','rain','sun','grid'];
 // 추천·유사도 계산용 앨범 벡터 (카탈로그를 다시 읽으면 새로 만든다)
-let INDEX=null;
+let INDEX=null,POPULAR=null;
 export const recommendIndex=()=>INDEX??=buildIndex(ALBUMS,featureDefinitions);
 export async function initializeCatalog(){
  const response=await fetch(`${import.meta.env?.BASE_URL||'/'}data/catalog.json`);
  if(!response.ok)throw new Error(`카탈로그 로딩 실패 (${response.status})`);
  const c=await response.json();
  if(c.schemaVersion!==CATALOG_SCHEMA_VERSION||!c.albums?.length)throw new Error(`지원하지 않거나 비어 있는 카탈로그 (schemaVersion ${c.schemaVersion}, 필요 ${CATALOG_SCHEMA_VERSION}). python python/catalog.py build 를 다시 실행하세요.`);
- featureDefinitions=c.featureDefinitions;INDEX=null;
+ featureDefinitions=c.featureDefinitions;INDEX=null;POPULAR=null;
  TAGS=c.tags;TAGBYID=Object.fromEntries(TAGS.map(t=>[t.id,t]));CONTEXTS=c.contexts;
  ARTISTS=c.artists.map(a=>({...a,albumIds:[]}));ARTISTBYID=Object.fromEntries(ARTISTS.map(a=>[a.id,a]));
  const tracksOf=Object.groupBy?Object.groupBy(c.tracks,t=>t.albumId):c.tracks.reduce((m,t)=>((m[t.albumId]??=[]).push(t),m),{});
@@ -55,6 +55,39 @@ export function similarAlbums(album,count=3,exclude=new Set()){
  return ALBUMS.filter(b=>b.id!==album.id&&!exclude.has(b.id))
   .map(b=>({b,score:albumSimilarity(base,index.items.get(b.id),FACET_WEIGHTS)}))
   .sort((x,y)=>y.score-x.score||x.b.id.localeCompare(y.b.id)).slice(0,count).map(x=>x.b);
+}
+// 곡 특성 목표값과 얼마나 가까운가 (1 − 가중 평균 절대 차이). 비교할 특성이 없으면 null.
+export function featureScore(features,target){
+ let sum=0,weight=0;const matched=[];
+ for(const d of featureDefinitions){const t=target[d.id];if(!d.enabled||d.weight<=0||t==null||t==='')continue;const v=features?.[d.id];if(v==null)continue;sum+=d.weight*Math.abs(v-Number(t));weight+=d.weight;matched.push(d.id);}
+ return weight?{score:1-sum/weight,matched}:null;
+}
+// 취향과 무관한 기본 순서: 콜드 스타트와 같은 순위 (인기도 + 장르 섞기). 앨범 id → 순위.
+export function popularOrder(){
+ if(POPULAR)return POPULAR;
+ const ranked=rankAlbums({index:recommendIndex(),candidates:ALBUMS,data:{ratings:{},hidden:[],saved:[],later:[]},byId:BYID,filters:{}});
+ return POPULAR=new Map(ranked.map((x,i)=>[x.id,i]));
+}
+export const SEARCH_LIMIT=50;
+// 검색 화면 결과: 검색어·장르로 거른 뒤, 특성 목표가 있으면 특성 일치도 순, 없으면 콜드 스타트 순. 종류별 상위 limit 개.
+export function searchResults({query='',genre='전체',target={},limit=SEARCH_LIMIT}={}){
+ const {albums,tracks,artists}=searchCatalog(query,genre);
+ const order=popularOrder(),rank=id=>order.get(id)??Infinity;
+ const active=Object.values(target).some(v=>v!==''&&v!=null);
+ let A,T,R;
+ if(active){
+  const byScore=(list,feat)=>list.map(item=>({item,...featureScore(feat(item),target)})).filter(x=>x.score!=null).sort((x,y)=>y.score-x.score||rank(x.item.albumId??x.item.id)-rank(y.item.albumId??y.item.id));
+  A=byScore(albums,a=>a.features);T=byScore(tracks,t=>t.features);
+  const albumScore=new Map(byScore(ALBUMS,a=>a.features).map(x=>[x.item.id,x.score]));
+  R=artists.map(ar=>({item:ar,score:Math.max(...ar.albumIds.map(id=>albumScore.get(id)??-Infinity))})).filter(x=>x.score>-Infinity).sort((x,y)=>y.score-x.score);
+ }else{
+  A=albums.map(item=>({item})).sort((x,y)=>rank(x.item.id)-rank(y.item.id));
+  // 곡: 인기 앨범의 첫 곡들 → 두 번째 곡들 … 순서 (한 앨범이 목록을 독차지하지 않게)
+  const nth=new Map();const tr=[...tracks].sort((x,y)=>rank(x.albumId)-rank(y.albumId)||x.position-y.position).map(t=>{const k=nth.get(t.albumId)??0;nth.set(t.albumId,k+1);return {item:t,round:k};});
+  T=tr.sort((x,y)=>x.round-y.round||rank(x.item.albumId)-rank(y.item.albumId));
+  R=artists.map(item=>({item,best:Math.min(...item.albumIds.map(rank))})).sort((x,y)=>x.best-y.best||x.item.name.localeCompare(y.item.name));
+ }
+ return {albums:A.slice(0,limit),tracks:T.slice(0,limit),artists:R.slice(0,limit),total:{albums:A.length,tracks:T.length,artists:R.length},byFeatures:active};
 }
 export function featureSearch(target){
  const keys=featureDefinitions.filter(d=>d.enabled&&target[d.id]!=null&&target[d.id]!=='').map(d=>d.id);

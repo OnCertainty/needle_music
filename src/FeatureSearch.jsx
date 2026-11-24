@@ -1,4 +1,20 @@
-import React,{useState} from 'react';
-import {featureDefinitions,featureSearch,ALBUMS,cosineSimilarity} from './data/catalogRepository.mjs';
-export default function FeatureSearch({onOpen}){const [target,setTarget]=useState({}),[mode,setMode]=useState('distance');const active=Object.values(target).some(v=>v!==''&&v!=null);const results=!active?[]:mode==='cosine'?ALBUMS.map(album=>({album,...cosineSimilarity(album.features,target)})).filter(r=>r.score!=null).sort((a,b)=>b.score-a.score):featureSearch(target);
-return <section className="settings-panel"><h2>특성으로 찾기 · 분석 실험</h2><p>0~1 편집 특성입니다. 체크한 항목만 비교하며 미측정 값은 제외합니다. 코사인은 값의 크기보다 방향을 비교합니다.</p><div className="feature-controls">{featureDefinitions.filter(d=>d.enabled).map(d=><div key={d.id}><label><input type="checkbox" checked={target[d.id]!=null&&target[d.id]!==''} onChange={e=>setTarget(t=>({...t,[d.id]:e.target.checked?0.5:null}))}/> {d.label}</label><input aria-label={`${d.label} 목표값`} type="range" min="0" max="1" step="0.01" disabled={target[d.id]==null} value={target[d.id]??0.5} onChange={e=>setTarget(t=>({...t,[d.id]:+e.target.value}))}/><output>{target[d.id]??'미선택'}</output><p className="small-note">{d.description}</p></div>)}</div><label>비교 방식 <select value={mode} onChange={e=>setMode(e.target.value)}><option value="distance">가중 절대거리</option><option value="cosine">가중 코사인</option></select></label>{active&&<p>{results.length}개 비교 가능 · 상위 12개 표시. 공통 특성이 없거나 코사인 영벡터이면 결과에서 제외합니다.</p>}<div className="list-panel">{results.slice(0,12).map(r=><button className="list-row" key={r.album.id} onClick={()=>onOpen(r.album)}>{r.album.title} · {r.album.artist} · {r.score.toFixed(3)} · 비교 {r.dimensions??r.matched.length}개 특성</button>)}</div></section>}
+import React from 'react';
+import {featureDefinitions} from './data/catalogRepository.mjs';
+
+// 검색 화면의 '곡 특성으로 찾기' 옵션. 내 취향과 관계없이 곡의 소리 특성만으로 찾는다.
+// target: {특성id: 0~1 | null}. 켠 특성만 비교한다.
+export default function FeatureSearch({target,setTarget}){
+ const defs=featureDefinitions.filter(d=>d.enabled&&d.weight>0);
+ const on=id=>target[id]!=null&&target[id]!=='';
+ return <div className="feature-filter" role="group" aria-label="곡 특성으로 찾기">
+  <div className="feature-filter-head"><p>내 취향과 관계없이 <b>곡의 소리 특성만으로</b> 찾아요. 원하는 특성을 켜고 막대를 움직여 보세요.</p>
+   {defs.some(d=>on(d.id))&&<button className="text-btn" onClick={()=>setTarget({})}>모두 끄기</button>}</div>
+  <div className="slider-grid feature-grid">{defs.map(d=>{const value=on(d.id)?Math.round(target[d.id]*100):50;
+   return <div className={`slider-field feature-field ${on(d.id)?'':'off'}`} key={d.id}>
+    <label className="feature-check"><input type="checkbox" checked={on(d.id)} onChange={e=>setTarget(t=>({...t,[d.id]:e.target.checked?0.5:null}))}/>{d.label}<span>{on(d.id)?value:'끔'}{on(d.id)&&<small> / 100</small>}</span></label>
+    <input id={`feature-${d.id}`} aria-label={`${d.label} 목표값`} type="range" min="0" max="100" disabled={!on(d.id)} value={value}
+     onChange={e=>setTarget(t=>({...t,[d.id]:+e.target.value/100}))} style={{'--value':`${value}%`}}/>
+    <div className="range-labels"><span>{d.low||'낮음'}</span><span>{d.high||'높음'}</span></div>
+   </div>;})}</div>
+ </div>;
+}

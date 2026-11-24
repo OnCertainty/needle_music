@@ -1,6 +1,6 @@
 {
-  "name": "needle-music-prototype",
-  "version": "0.1.0",
+  "name": "needle-music",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {

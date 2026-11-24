@@ -73,5 +73,24 @@ async function close(){w.document.querySelector('button[aria-label="닫기"]').c
  assert(w.document.querySelector('#root').textContent.includes('푸른 시간'),'later tab lists the track');
  const laterCount=data().later.length;await click('★ 들어봤어요 · 별점 남기기');await rate(4);await click('별점 저장');
  assert.equal(data().later.length,laterCount,'rating keeps the album in listen-later');assert(data().later.includes('album:a1'));{const heard=w.document.querySelector('.heard-section');assert(heard,'heard section appears');assert(heard.textContent.includes('Blue Hour'),'rated album moves to heard list');assert(heard.textContent.includes('★ 4.0'));const panels=[...w.document.querySelectorAll('#root .saved-heading')].map(h=>h.textContent);assert(panels.indexOf('곡')<panels.findIndex(t=>t.startsWith('이 음악들은 들어 봤어요')),'heard list sits below tracks');}[...w.document.querySelectorAll('.heard-section button')].find(b=>b.textContent==='목록에서 빼기').click();await wait();assert(!data().later.includes('album:a1'));assert(!w.document.querySelector('.heard-section'));
- assert.equal(errors.length,0,errors.join('\n'));console.log('PASS production: onboarding; independent star edits; append-only dated reviews; history preservation; search; saves; recommendations; dismiss/restore; external CSV import; unmatched preservation; context keywords; reset confirmation; rating deletion; track heart; playlist popover; review calendar; review diary date/search; listen-later list; heard list; slider names.');dom.window.close();
+ // 검색: 앨범·곡·아티스트 모두 찾기, 곡 특성 옵션은 평소 접혀 있음
+ {await click('검색04');const q=w.document.querySelector('input[aria-label="앨범 곡 아티스트 검색"]');const text=()=>w.document.querySelector('#root').textContent;
+  const sec=title=>[...w.document.querySelectorAll('.section-title h2, .section-title')].some(h=>h.textContent.startsWith(title));
+  input(q,'');await wait();assert(!w.document.querySelector('#feature-filter'),'feature options are folded by default');assert(!text().includes('비교 방식'),'comparison mode removed');
+  assert(text().includes('많은 사람이 들은 음악부터'),'default order note');assert.equal(w.document.querySelectorAll('.album-card').length,Math.min(50,catalogSize),'default album list shows up to 50');
+  input(q,'Blue Hour');await wait();assert(sec('앨범 · 1'),'album by title');
+  input(q,'푸른 시간');await wait();assert(sec('곡 · 1'),'track by title');assert([...w.document.querySelectorAll('.list-panel')].some(l=>l.textContent.includes('푸른 시간')));
+  input(q,'서늘');await wait();assert(sec('아티스트'),'artist by name');assert(sec('앨범'),'artist name also finds the album');
+  input(q,'없는검색어xyz');await wait();assert(text().includes('검색 결과가 없어요'));
+  input(q,'');await wait();await includes('곡 특성으로 찾기');assert(w.document.querySelector('#feature-filter'),'option opens');
+  const labels=[...w.document.querySelectorAll('.feature-field .range-labels')];assert(labels.length>=2,'each feature explains both ends');
+  const energy=w.document.querySelector('#feature-energy');assert(energy.disabled,'feature is off until checked');
+  energy.closest('.feature-field').querySelector('input[type=checkbox]').click();await wait();
+  const en=w.document.querySelector('#feature-energy');assert(!en.disabled);input(en,'95');await wait();
+  assert(text().includes('켠 곡 특성에 가까운 순서'),'feature order note');assert(text().includes('1개 적용 중'));
+  const first=w.document.querySelector('.album-card .cover-button').getAttribute('aria-label');assert(first.startsWith('Heatwave'),'highest-energy album first: '+first);
+  await includes('곡 특성으로 찾기');assert(!w.document.querySelector('#feature-filter'),'option folds again');assert(text().includes('켠 곡 특성에 가까운 순서'),'filter stays applied while folded');
+  await includes('곡 특성으로 찾기');await click('모두 끄기');assert(text().includes('많은 사람이 들은 음악부터'));}
+ {const t=w.document.body.textContent;assert(t.includes('VERSION 1.0'),'version label');assert(!/PROTOTYPE|프로토타입/.test(t),'no prototype wording');}
+ assert.equal(errors.length,0,errors.join('\n'));console.log('PASS production: onboarding; independent star edits; append-only dated reviews; history preservation; search; saves; recommendations; dismiss/restore; external CSV import; unmatched preservation; context keywords; reset confirmation; rating deletion; track heart; playlist popover; review calendar; review diary date/search; listen-later list; heard list; slider names; search album/track/artist; folded feature search; version 1.0 label.');dom.window.close();
 })().catch(e=>{console.error(e);dom.window.close();process.exitCode=1;});

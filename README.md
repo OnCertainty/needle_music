@@ -1,4 +1,4 @@
-# NEEDLE — 카탈로그/개인기록 분리판
+# NEEDLE 1.0
 
 ## Windows 빠른 실행
 Node.js 20.19+ 또는 22.12+ 권장. 압축 해제한 NEEDLE 폴더에서 PowerShell:

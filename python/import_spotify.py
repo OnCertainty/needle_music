@@ -474,16 +474,20 @@ def impute(track_rows, track_artists, albums, measured):
 
 
 def feature_definitions(tempo_bounds, loud_bounds):
+    """곡 특성 정의. low/high 는 0 과 1 쪽 끝이 무엇을 뜻하는지 (검색 화면의 양 끝 설명)."""
     t0, t1 = tempo_bounds; l0, l1 = loud_bounds
-    item = lambda id, label, desc, weight=1: {'id': id, 'label': label, 'enabled': True, 'weight': weight, 'description': desc}
-    return {'version': 3, 'source': DATASET, 'features': [
-        item('energy', '에너지', '0 차분함 ↔ 1 활동적. Spotify energy'),
-        item('mood', '밝기', '0 어두움 ↔ 1 밝음. Spotify valence'),
-        item('acoustic', '어쿠스틱 성향', 'Spotify acousticness'),
-        item('vocal', '보컬 중심', '1 − Spotify instrumentalness'),
-        item('rhythm', '리듬 중심', 'Spotify danceability'),
-        item('tempo', '템포', f'BPM을 데이터셋 1~99 백분위({t0:.1f}~{t1:.1f} BPM)로 0~1 정규화, 범위 밖은 0/1로 자름', 0.5),
-        item('loudness', '음량', f'dB를 데이터셋 1~99 백분위({l0:.1f}~{l1:.1f} dB)로 0~1 정규화, 범위 밖은 0/1로 자름', 0.5),
+    item = lambda id, label, low, high, desc, weight=1: {'id': id, 'label': label, 'enabled': True, 'weight': weight,
+                                                         'low': low, 'high': high, 'description': desc}
+    return {'version': 4, 'source': DATASET, 'features': [
+        item('energy', '에너지', '차분하고 잔잔한', '강렬하고 활동적인', '0 차분함 ↔ 1 활동적. Spotify energy'),
+        item('mood', '밝기', '어둡고 무거운', '밝고 경쾌한', '0 어두움 ↔ 1 밝음. Spotify valence'),
+        item('acoustic', '어쿠스틱', '전자음·밴드 사운드', '어쿠스틱 악기 사운드', 'Spotify acousticness'),
+        item('vocal', '보컬', '연주곡 (보컬 거의 없음)', '보컬 중심', '1 − Spotify instrumentalness'),
+        item('rhythm', '리듬감', '리듬이 느슨한', '춤추기 좋은 리듬', 'Spotify danceability'),
+        item('tempo', '템포', f'느린 곡 (약 {t0:.0f} BPM)', f'빠른 곡 (약 {t1:.0f} BPM)',
+             f'BPM을 데이터셋 1~99 백분위({t0:.1f}~{t1:.1f} BPM)로 0~1 정규화, 범위 밖은 0/1로 자름', 0.5),
+        item('loudness', '음량', f'조용한 소리 (약 {l0:.0f} dB)', f'큰 소리 (약 {l1:.0f} dB)',
+             f'dB를 데이터셋 1~99 백분위({l0:.1f}~{l1:.1f} dB)로 0~1 정규화, 범위 밖은 0/1로 자름', 0.5),
     ]}
 
 

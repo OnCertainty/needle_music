@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "source": "maharshipandya/spotify-tracks-dataset@635b034",
   "features": [
     {
@@ -7,6 +7,8 @@
       "label": "에너지",
       "enabled": true,
       "weight": 1,
+      "low": "차분하고 잔잔한",
+      "high": "강렬하고 활동적인",
       "description": "0 차분함 ↔ 1 활동적. Spotify energy"
     },
     {
@@ -14,27 +16,35 @@
       "label": "밝기",
       "enabled": true,
       "weight": 1,
+      "low": "어둡고 무거운",
+      "high": "밝고 경쾌한",
       "description": "0 어두움 ↔ 1 밝음. Spotify valence"
     },
     {
       "id": "acoustic",
-      "label": "어쿠스틱 성향",
+      "label": "어쿠스틱",
       "enabled": true,
       "weight": 1,
+      "low": "전자음·밴드 사운드",
+      "high": "어쿠스틱 악기 사운드",
       "description": "Spotify acousticness"
     },
     {
       "id": "vocal",
-      "label": "보컬 중심",
+      "label": "보컬",
       "enabled": true,
       "weight": 1,
+      "low": "연주곡 (보컬 거의 없음)",
+      "high": "보컬 중심",
       "description": "1 − Spotify instrumentalness"
     },
     {
       "id": "rhythm",
-      "label": "리듬 중심",
+      "label": "리듬감",
       "enabled": true,
       "weight": 1,
+      "low": "리듬이 느슨한",
+      "high": "춤추기 좋은 리듬",
       "description": "Spotify danceability"
     },
     {
@@ -42,6 +52,8 @@
       "label": "템포",
       "enabled": true,
       "weight": 0.5,
+      "low": "느린 곡 (약 66 BPM)",
+      "high": "빠른 곡 (약 194 BPM)",
       "description": "BPM을 데이터셋 1~99 백분위(66.4~193.7 BPM)로 0~1 정규화, 범위 밖은 0/1로 자름"
     },
     {
@@ -49,6 +61,8 @@
       "label": "음량",
       "enabled": true,
       "weight": 0.5,
+      "low": "조용한 소리 (약 -28 dB)",
+      "high": "큰 소리 (약 -2 dB)",
       "description": "dB를 데이터셋 1~99 백분위(-28.4~-1.6 dB)로 0~1 정규화, 범위 밖은 0/1로 자름"
     }
   ]
