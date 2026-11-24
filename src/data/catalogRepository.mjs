@@ -16,8 +16,8 @@ export async function initializeCatalog(){
   const tracks=(tracksOf[a.id]||[]).slice().sort((x,y)=>x.position-y.position);
   const style=a.style||{};
   return {...a,number:i+1,genre:a.primaryGenre,artist:a.artistIds.map(id=>ARTISTBYID[id]?.name).filter(Boolean).join(', '),tags:a.tagIds,
-   // 기존 추천 규칙 호환: 0~1 특성을 0~100으로, 미측정은 중간값 50.
-   energy:a.features.energy==null?50:a.features.energy*100,mood:a.features.mood==null?50:a.features.mood*100,
+   // 메인 추천 규칙은 0~100 척도를 쓴다. 빌드 단계에서 모든 앨범에 energy/mood 가 있음을 보장한다.
+   energy:a.features.energy*100,mood:a.features.mood*100,
    color:style.color||'#a7b9c5',color2:style.color2||'#4d586b',shape:SHAPES.includes(style.shape)?style.shape:'orbit',
    firstTrackId:tracks[0]?.id||null,track:tracks[0]?.title||'수록곡 없음',tracks:tracks.map(t=>t.title)};
  });

@@ -161,6 +161,7 @@ def build_source(raw_path=RAW, out=ROOT / 'data/source', spotify_cache=SPOTIFY_C
     recco_rows = pd.DataFrame([{'track_id': k, **v} for k, v in recco_raw.items()
                                if v and all(v.get(c) is not None for c in ('energy', 'valence', 'acousticness', 'instrumentalness', 'danceability', 'tempo', 'loudness'))])
     by_recco = feature_frame(recco_rows, tempo_bounds, loud_bounds) if len(recco_rows) else pd.DataFrame(columns=FEATURE_COLUMNS)
+    isrc_of = lambda track_id: ((recco_raw.get(track_id) or {}).get('isrc') or '').upper()
 
     # 특성 조회표: 1) 같은 Spotify 곡 ID  2) 같은 (곡명, 첫 아티스트) 의 다른 판본
     by_id = feature_frame(per_track, tempo_bounds, loud_bounds)
@@ -241,12 +242,12 @@ def build_source(raw_path=RAW, out=ROOT / 'data/source', spotify_cache=SPOTIFY_C
     for r in records:
         aid = r['album_id']
         albums.append({'album_id': aid, 'title': r['title'], 'year': r['year'], 'primary_genre': r['genre'],
-                       'description': r['description'], 'cover_url': r['cover_url'], 'mbid': '', 'spotify_id': r['spotify_id'],
+                       'description': r['description'], 'cover_url': r['cover_url'], 'spotify_id': r['spotify_id'],
                        'source': DATASET + (' + Spotify Web API' if r['enriched'] else ''),
                        'license': 'BSD (dataset card); audio features' + (', tracklist and cover' if r['enriched'] else '') + ' from Spotify',
                        'verification': 'spotify-api' if r['enriched'] else 'dataset'})
         for pos, ent in enumerate(dict.fromkeys(entity(*c) for c in r['album_artists']), 1):
-            album_artists.append({'album_id': aid, 'artist_id': artist_id[ent], 'role': 'primary', 'position': pos})
+            album_artists.append({'album_id': aid, 'artist_id': artist_id[ent], 'position': pos})
         album_tags += [{'album_id': aid, 'tag_id': tag, 'source': 'dataset'} for tag in r['tags']]
         position = 0
         for t in r['tracks']:
@@ -255,7 +256,7 @@ def build_source(raw_path=RAW, out=ROOT / 'data/source', spotify_cache=SPOTIFY_C
             used_tracks.add(t['track_id']); position += 1
             track_rows.append({'track_id': t['track_id'], 'album_id': aid, 'title': t['title'], 'position': position,
                                'duration_ms': t['duration_ms'] if t['duration_ms'] and t['duration_ms'] > 0 else '',
-                               'isrc': '', 'spotify_id': t['track_id']})
+                               'isrc': isrc_of(t['track_id'])})
             for i, ent in enumerate(dict.fromkeys(entity(*a) for a in t['artists']), 1):
                 track_artists.append({'track_id': t['track_id'], 'artist_id': artist_id[ent], 'position': i})
             if t['feature_id']:
@@ -270,19 +271,22 @@ def build_source(raw_path=RAW, out=ROOT / 'data/source', spotify_cache=SPOTIFY_C
     album_tags = [row for row in album_tags if row['album_id'] in filled]
     used_artists = {row['artist_id'] for row in track_artists} | {row['artist_id'] for row in album_artists}
     feature_rows = impute(track_rows, track_artists, albums, measured)
-    artists = sorted(({'artist_id': artist_id[e], 'name': max(names, key=names.get), 'mbid': '',
+    artists = sorted(({'artist_id': artist_id[e], 'name': max(names, key=names.get),
                        'spotify_id': e[3:] if e.startswith('sp:') else ''}
                       for e, names in display.items() if artist_id[e] in used_artists),
                      key=lambda a: (key(a['name']), a['artist_id']))
 
     definitions = feature_definitions(tempo_bounds, loud_bounds)
     tags = tag_vocabulary(out)
-    write_csv(out / 'artists.csv', artists, ['artist_id', 'name', 'mbid', 'spotify_id'])
-    write_csv(out / 'albums.csv', albums, ['album_id', 'title', 'year', 'primary_genre', 'description', 'cover_url', 'mbid', 'spotify_id', 'source', 'license', 'verification'])
-    write_csv(out / 'album_artists.csv', album_artists, ['album_id', 'artist_id', 'role', 'position'])
-    write_csv(out / 'tracks.csv', track_rows, ['track_id', 'album_id', 'title', 'position', 'duration_ms', 'isrc', 'spotify_id'])
+    write_csv(out / 'artists.csv', artists, ['artist_id', 'name', 'spotify_id'])
+    write_csv(out / 'albums.csv', albums, ['album_id', 'title', 'year', 'primary_genre', 'description', 'cover_url', 'spotify_id', 'source', 'license', 'verification'])
+    write_csv(out / 'album_artists.csv', album_artists, ['album_id', 'artist_id', 'position'])
+    write_csv(out / 'tracks.csv', track_rows, ['track_id', 'album_id', 'title', 'position', 'duration_ms', 'isrc'])
     write_csv(out / 'track_artists.csv', track_artists, ['track_id', 'artist_id', 'position'])
-    write_csv(out / 'track_features.csv', feature_rows, ['track_id', 'feature_id', 'value', 'source'])
+    wide = (pd.DataFrame(feature_rows).pivot(index=['track_id', 'source'], columns='feature_id', values='value')
+            .reindex(columns=FEATURE_COLUMNS).reset_index())
+    wide = wide.set_index('track_id').reindex([r['track_id'] for r in track_rows]).dropna(subset=['source']).reset_index()
+    wide.to_csv(out / 'track_features.csv', index=False, encoding='utf8', lineterminator=chr(10))  # 곡당 한 줄, 빈칸 = 결측
     write_csv(out / 'album_tags.csv', album_tags, ['album_id', 'tag_id', 'source'])
     (out / 'album_style.csv').unlink(missing_ok=True)  # 표시 색은 특성에서 자동 생성 (커버가 없을 때 사용)
     (out / 'feature_definitions.json').write_text(json.dumps(definitions, ensure_ascii=False, indent=2) + '\n', encoding='utf8')
@@ -345,7 +349,7 @@ def impute(track_rows, track_artists, albums, measured):
 
 def feature_definitions(tempo_bounds, loud_bounds):
     t0, t1 = tempo_bounds; l0, l1 = loud_bounds
-    item = lambda id, label, desc, weight=1: {'id': id, 'label': label, 'min': 0, 'max': 1, 'enabled': True, 'weight': weight, 'description': desc}
+    item = lambda id, label, desc, weight=1: {'id': id, 'label': label, 'enabled': True, 'weight': weight, 'description': desc}
     return {'version': 3, 'source': DATASET, 'features': [
         item('energy', '에너지', '0 차분함 ↔ 1 활동적. Spotify energy'),
         item('mood', '밝기', '0 어두움 ↔ 1 밝음. Spotify valence'),

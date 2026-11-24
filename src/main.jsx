@@ -7,8 +7,7 @@ import PlaylistImport from './PlaylistImport.jsx';
 import {uid,appendReview,negativePenalty} from './domain.mjs';
 
 import {ALBUMS,BYID,TRACKS,TRACKBYID,GENRES,featureDefinitions,searchCatalog,initializeCatalog,ARTISTS,ARTISTBYID,TAGS,CONTEXTS,tagLabel,primaryArtistId} from './data/catalogRepository.mjs';
-import {loadUserData,saveUserData,exportUserData,resetUserData,BASE,visibleUserData,migrateArtistBookmarks} from './data/userRepository.mjs';
-const load=()=>migrateArtistBookmarks(loadUserData(),Object.fromEntries(ALBUMS.map(a=>[a.id,primaryArtistId(a)])),ARTISTS.map(a=>a.id));
+import {loadUserData as load,saveUserData,exportUserData,resetUserData,BASE,visibleUserData} from './data/userRepository.mjs';
 import FeatureSearch from './FeatureSearch.jsx';
 function localDate(){const date=new Date();return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);}
 function generatedArt(a){
@@ -46,7 +45,7 @@ function App(){
  const saveItem=(type,id)=>{const key=`${type}:${id}`;update(d=>({saved:d.saved.includes(key)?d.saved.filter(x=>x!==key):[...d.saved,key]}));};
  const isSaved=(type,id)=>data.saved.includes(`${type}:${id}`);
  const rated=Object.entries(data.ratings).filter(([id,r])=>BYID[id]&&r>0);
- const profile=()=>deriveTaste(data,seedIds,BYID,featureDefinitions);
+ const profile=()=>deriveTaste(data,seedIds,BYID);
  function recommend(f=applied,includeRated=false,playlist=null){
   const p=profile();const anchor=BYID[f.anchor];const playlistAlbums=playlist?playlist.trackIds.map(id=>BYID[TRACKBYID[id]?.albumId]).filter(Boolean):[];const source=playlistAlbums.length?playlistAlbums:anchor?[anchor]:[];
   const targetEnergy=source.length?source.reduce((s,a)=>s+a.energy,0)/source.length:p.energy;
@@ -131,7 +130,7 @@ function App(){
   {page==='settings'&&<>
    <div className="page-heading"><div><span className="eyebrow">MAKE YOURSELF AT HOME</span><h1>나에게 맞는 음악 공간<span className="accent">.</span></h1><p>추천의 기준과 기록을 관리하세요.</p></div></div>
    <div className="settings-panel"><h2>취향과 추천</h2><div className="setting-row"><div><strong>취향 질문 다시 하기</strong><p>기존 평가는 유지하고 음악을 더 평가할 수 있어요.</p></div><button className="btn small" onClick={startOnboarding}>시작하기</button></div><div className="setting-row"><div><strong>숨긴 추천 복원</strong><p>‘내 취향이 아님’으로 숨긴 {data.hidden.length}개의 앨범과 유사 음악 감점</p></div><button className="btn small" disabled={!data.hidden.length} onClick={()=>{update(()=>({hidden:[]}));notify('숨긴 앨범을 추천 후보로 복원했어요.');}}>모두 복원</button></div><div className="setting-row"><div><strong>날씨·장소 키워드</strong><p>{data.place} · {data.weather} / 직접 선택한 추천 배경</p></div><button className="btn small" onClick={()=>setModal({type:'weather'})}>변경하기</button></div></div>
-   <div className="settings-panel"><h2>기록과 데이터</h2><p className="small-note">카탈로그와 개인 기록은 별도 저장됩니다. 카탈로그에서 제거한 음악의 기록은 숨겨지지만 내보내기에 보존됩니다.</p><div className="setting-row"><div><strong>내 기록 내보내기</strong><p>평가·리뷰·관심 목록·플레이리스트를 JSON으로 다운로드해요.</p></div><button className="btn small" onClick={exportData}><Icon name="download" size={16}/>내보내기</button></div><div className="setting-row"><div><strong>데모 체험 데이터 채우기</strong><p>빈 계정일 때 샘플 평가와 플레이리스트를 추가해요.</p></div><button className="btn small" disabled={ALBUMS.length<6||rated.length>0||data.playlists.length>0||data.saved.length>0||data.logs.length>0} onClick={()=>{update(()=>sampleRecords());notify('샘플 기록을 추가했어요.');}}>샘플 채우기</button></div><div className="setting-row"><div><strong className="danger">모든 로컬 기록 삭제</strong><p>이 브라우저의 데이터만 삭제되며 복구할 수 없어요.</p></div><button className="btn small danger" onClick={()=>setModal({type:'reset'})}>초기화</button></div></div><div className="notice-box"><strong>이 프로토타입에 대해</strong><p>NEEDLE은 임시 브랜드입니다. 음악 목록과 오디오 특성은 공개 데이터셋(Spotify Tracks Dataset, Spotify Web API 수집)에서 2천여 곡을 골라 변환했고, 발매 연도와 앨범 아트는 포함되어 있지 않아 아트워크는 특성값으로 자동 생성합니다. 음원 재생·로그인·공개 기능·서버 저장은 없습니다. 외부 목록 파일 가져오기는 동작하며 URL 직접 연결은 별도 서버가 필요합니다. 날씨·장소는 직접 선택합니다. 기록은 현재 브라우저의 localStorage에만 저장됩니다.</p></div>
+   <div className="settings-panel"><h2>기록과 데이터</h2><p className="small-note">카탈로그와 개인 기록은 별도 저장됩니다. 카탈로그에서 제거한 음악의 기록은 숨겨지지만 내보내기에 보존됩니다.</p><div className="setting-row"><div><strong>내 기록 내보내기</strong><p>평가·리뷰·관심 목록·플레이리스트를 JSON으로 다운로드해요.</p></div><button className="btn small" onClick={exportData}><Icon name="download" size={16}/>내보내기</button></div><div className="setting-row"><div><strong>데모 체험 데이터 채우기</strong><p>빈 계정일 때 샘플 평가와 플레이리스트를 추가해요.</p></div><button className="btn small" disabled={ALBUMS.length<6||rated.length>0||data.playlists.length>0||data.saved.length>0||data.logs.length>0} onClick={()=>{update(()=>sampleRecords());notify('샘플 기록을 추가했어요.');}}>샘플 채우기</button></div><div className="setting-row"><div><strong className="danger">모든 로컬 기록 삭제</strong><p>이 브라우저의 데이터만 삭제되며 복구할 수 없어요.</p></div><button className="btn small danger" onClick={()=>setModal({type:'reset'})}>초기화</button></div></div><div className="notice-box"><strong>이 프로토타입에 대해</strong><p>NEEDLE은 임시 브랜드입니다. 음악 목록과 오디오 특성은 공개 데이터셋(Spotify Tracks Dataset, Spotify Web API 수집)에서 2천여 곡을 골라 변환했고, 발매 연도와 앨범 아트는 포함되어 있지 않아 아트워크는 특성값으로 자동 생성합니다. 음원 재생·로그인·공개 기능·서버 저장은 없습니다. 외부 플레이리스트는 CSV·JSON 파일로 가져올 수 있습니다. 날씨·장소는 직접 선택합니다. 기록은 현재 브라우저의 localStorage에만 저장됩니다.</p></div>
   </>}
   <footer><span><strong>NEEDLE</strong> 취향이 쌓이는 곳.</span><span>Spotify Tracks Dataset 기반 카탈로그 · FRONTEND PROTOTYPE 01</span></footer>
   </div></main>

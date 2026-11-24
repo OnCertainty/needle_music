@@ -35,22 +35,23 @@ class CatalogTests(unittest.TestCase):
     def test_build_search_and_add_album(self):
         self.append('albums', {'album_id': 'new-album', 'title': '추가 검증', 'year': '2024', 'primary_genre': '재즈',
                                'source': 'test', 'license': 'test', 'verification': 'fictional'})
-        self.append('album_artists', {'album_id': 'new-album', 'artist_id': 'ar03', 'role': 'primary', 'position': '1'})
+        self.append('album_artists', {'album_id': 'new-album', 'artist_id': 'ar03', 'position': '1'})
+        self.assertRaises(ValueError, self.build)  # 곡 특성이 하나도 없으면 메인 추천에 쓸 energy/mood 가 없어 실패
+        self.append('tracks', {'track_id': 'new-t1', 'album_id': 'new-album', 'title': '새 곡', 'position': '1'})
+        self.append('track_features', {'track_id': 'new-t1', 'source': 'manual', 'energy': '0.7', 'mood': '0.2'})
         report = self.build()
         self.assertEqual(report['albums'], 13)
         self.assertEqual(report['derivedStyles'], 1)
         self.assertEqual(report['albumsWithoutTags'], 1)
         self.assertEqual(len(search(self.path / 'generated/catalog.sqlite', 'Blue')), 4)
         self.assertEqual({r['artist'] for r in search(self.path / 'generated/catalog.sqlite', '여울')}, {'여울'})
-        v = np.load(self.path / 'generated/album_vectors.npy')
-        self.assertEqual(v.shape, (13, 6))
-        self.assertTrue(np.isnan(v[-1]).all())
         new = self.catalog()['albums'][-1]
+        self.assertEqual((new['features']['energy'], new['features']['acoustic']), (0.7, None))
         self.assertTrue(new['style']['derived'])
         self.assertRegex(new['style']['color'], r'^#[0-9a-f]{6}$')
         with closing(sqlite3.connect(self.path / 'generated/catalog.sqlite')) as c:
             self.assertEqual(c.execute('PRAGMA foreign_key_check').fetchall(), [])
-            self.assertEqual(c.execute("SELECT count(*) FROM album_features WHERE album_id='new-album'").fetchone()[0], 0)
+            self.assertEqual(c.execute("SELECT count(*) FROM album_features WHERE album_id='new-album'").fetchone()[0], 2)
 
     def test_payload_is_camel_case_and_normalized(self):
         self.build()
@@ -64,12 +65,11 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(album['tagIds'], ['night-alone', 'rainy'])
 
     def test_album_features_are_track_means(self):
-        def change(d):
-            d.loc[(d.track_id == 'a1-t0') & (d.feature_id == 'energy'), 'value'] = '1'
-            d.loc[(d.track_id == 'a1-t1') & (d.feature_id == 'energy'), 'value'] = ''
+        def change(d):  # track_features 는 곡당 한 줄 (특성별 열)
+            d.loc[d.track_id == 'a1-t0', ['energy', 'vocal']] = ['1', '0.8']
+            d.loc[d.track_id == 'a1-t1', 'energy'] = ''
             return d
         self.edit('track_features', change)
-        self.append('track_features', {'track_id': 'a1-t0', 'feature_id': 'vocal', 'value': '0.8', 'source': 'manual'})
         self.build()
         a1 = self.catalog()['albums'][0]
         self.assertAlmostEqual(a1['features']['energy'], (1 + 0.26 + 0.26) / 3)
@@ -80,7 +80,7 @@ class CatalogTests(unittest.TestCase):
 
     def test_imputed_values_excluded_from_album_features(self):
         def change(d):
-            d.loc[(d.track_id == 'a1-t0') & (d.feature_id == 'energy'), ['value', 'source']] = ['1', 'imputed-album']
+            d.loc[d.track_id == 'a1-t0', ['energy', 'source']] = ['1', 'imputed-album']
             return d
         self.edit('track_features', change)
         self.build()
@@ -94,18 +94,24 @@ class CatalogTests(unittest.TestCase):
         self.assertRaises(ValueError, load, self.source)
 
     def test_empty_values_stay_missing(self):
-        self.edit('track_features', lambda d: d.assign(value=''))
-        self.assertTrue(load(self.source)['track_features'].value.isna().all())
-        self.build()
-        self.assertIsNone(self.catalog()['albums'][0]['features']['energy'])
+        self.edit('track_features', lambda d: d.assign(energy='', mood=''))
+        self.assertTrue(load(self.source)['track_features'].empty)  # 빈칸은 결측으로 빠진다
+        self.assertRaises(ValueError, self.build)  # energy/mood 가 전부 비면 빌드 실패
 
     def test_duplicate_album(self):
         self.edit('albums', lambda d: pd.concat([d, d.iloc[:1]]))
         self.assertRaises(ValueError, load, self.source)
 
     def test_bad_feature_range(self):
-        self.edit('track_features', lambda d: d.assign(value='1.2'))
+        self.edit('track_features', lambda d: d.assign(energy='1.2'))
         self.assertRaises(ValueError, load, self.source)
+
+    def test_track_features_layout(self):
+        self.edit('track_features', lambda d: d[['track_id', 'source', 'mood', 'energy', 'acoustic', 'vocal', 'rhythm', 'warmth']])
+        self.assertRaises(ValueError, load, self.source)  # 특성 열 순서는 feature_definitions 와 같아야 함
+        shutil.copy(FIXTURE / 'track_features.csv', self.source / 'track_features.csv')
+        self.edit('track_features', lambda d: pd.concat([d, d.iloc[:1]]))
+        self.assertRaises(ValueError, load, self.source)  # 곡당 한 줄
 
     def test_bad_track_reference(self):
         self.edit('tracks', lambda d: d.assign(album_id='missing'))
@@ -135,8 +141,14 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(self.build()['derivedStyles'], 12)
 
     def test_bad_external_id(self):
-        self.edit('artists', lambda d: d.assign(mbid=d.mbid.where(d.artist_id != 'ar01', 'not-a-uuid')))
+        self.edit('artists', lambda d: d.assign(spotify_id='same'))
+        self.assertRaises(ValueError, load, self.source)  # Spotify 아티스트 ID 중복
+        shutil.copy(FIXTURE / 'artists.csv', self.source / 'artists.csv')
+        self.edit('tracks', lambda d: d.assign(isrc=d.isrc.where(d.track_id != 'a1-t0', 'not-isrc')))
         self.assertRaises(ValueError, load, self.source)
+        shutil.copy(FIXTURE / 'tracks.csv', self.source / 'tracks.csv')
+        self.edit('tracks', lambda d: d.assign(isrc='USSM11300080'))
+        load(self.source)  # 같은 녹음이 여러 곡 ID 에 실리는 경우가 있어 ISRC 중복은 허용
 
     def test_bad_header(self):
         self.edit('tracks', lambda d: d.rename(columns={'title': 'name'}))

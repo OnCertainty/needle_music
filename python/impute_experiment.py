@@ -25,7 +25,8 @@ def load_tracks(source):
     tracks = pd.read_csv(source / 'tracks.csv', dtype=str, keep_default_na=False)
     albums = pd.read_csv(source / 'albums.csv', dtype=str, keep_default_na=False)
     artists = pd.read_csv(source / 'track_artists.csv', dtype=str)
-    features = pd.read_csv(source / 'track_features.csv')
+    wide = pd.read_csv(source / 'track_features.csv')  # 곡당 한 줄 -> (track_id, feature_id, value, source) 긴 형식
+    features = wide.melt(id_vars=['track_id', 'source'], var_name='feature_id', value_name='value').dropna(subset=['value'])
     first = artists[artists.position == '1'].set_index('track_id').artist_id
     frame = tracks.merge(albums[['album_id', 'primary_genre']], on='album_id').set_index('track_id')
     frame = frame.assign(album=frame.album_id, artist=first.reindex(frame.index), genre=frame.primary_genre)

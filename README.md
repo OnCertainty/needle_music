@@ -39,7 +39,7 @@ tempo·loudness=데이터셋 1~99 백분위(66.4~193.7 BPM, −28.4~−1.6 dB)�
 .\.venv\Scripts\python.exe python/enrich_spotify.py check          # 동작 확인 (API 2회)
 .\.venv\Scripts\python.exe python/enrich_spotify.py fetch          # 앨범 수록곡·연도·커버 (하루 할당량 초과 시 다음 날 이어받기)
 .\.venv\Scripts\python.exe python/import_spotify.py                # 1차 변환 (특성이 없는 곡 목록 생성)
-.\.venv\Scripts\python.exe python/fetch_reccobeats.py --validate 200   # 빈 특성을 ReccoBeats 실측값으로 (+검증용 200곡)
+.\.venv\Scripts\python.exe python/fetch_reccobeats.py              # 전체 곡의 ReccoBeats 특성·ISRC (빈 특성 보완 + 데이터셋과 일치도 검증용)
 .\.venv\Scripts\python.exe python/import_spotify.py                # 2차 변환 (ReccoBeats 반영 + 남은 결측 대체)
 .\.venv\Scripts\python.exe python/catalog.py build
 .\.venv\Scripts\python.exe python/impute_experiment.py             # 결측 처리 근거 보고서 → data/generated/imputation_report.md
@@ -69,12 +69,12 @@ data/source 파일(모두 UTF-8 CSV, 헤더 고정):
 
 | 파일 | 컬럼 | 비고 |
 |---|---|---|
-| artists.csv | artist_id,name,mbid,spotify_id | 외부 ID는 빈칸 가능, 채우면 중복 금지. mbid는 UUID |
-| albums.csv | album_id,title,year,primary_genre,description,cover_url,mbid,spotify_id,source,license,verification | year는 1~2100 정수 또는 빈칸(미상). cover_url은 https 주소 또는 빈칸 |
-| album_artists.csv | album_id,artist_id,role,position | role은 primary/featured. 앨범마다 primary 1명 이상 |
-| tracks.csv | track_id,album_id,title,position,duration_ms,isrc,spotify_id | position은 앨범 안에서 고유. duration_ms 빈칸 가능 |
+| artists.csv | artist_id,name,spotify_id | spotify_id는 빈칸 가능, 채우면 중복 금지 |
+| albums.csv | album_id,title,year,primary_genre,description,cover_url,spotify_id,source,license,verification | year는 1~2100 정수 또는 빈칸(미상). cover_url은 https 주소 또는 빈칸 |
+| album_artists.csv | album_id,artist_id,position | 앨범 크레딧. 앨범마다 1명 이상. 피처링은 track_artists에만 |
+| tracks.csv | track_id,album_id,title,position,duration_ms,isrc | Spotify에서 온 곡은 track_id = Spotify 곡 ID. position은 앨범 안에서 고유. duration_ms·isrc 빈칸 가능(ISRC는 중복 허용) |
 | track_artists.csv | track_id,artist_id,position | 선택. 곡별 크레딧(피처링 포함). 없으면 앨범 아티스트를 사용 |
-| track_features.csv | track_id,feature_id,value | 0~1, 빈칸/행 없음 = 미측정 |
+| track_features.csv | track_id,source,<특성 ID 열…> | **곡당 한 줄**. 특성 열은 feature_definitions 순서와 같아야 함. 값 0~1, 빈칸 = 미측정. source는 dataset/reccobeats/manual/imputed-* |
 | tags.json | tags[id,label,group], contexts.places/weather | 태그 어휘와 날씨·장소→태그 대응. UI 칩이 여기서 생성됨 |
 | album_tags.csv | album_id,tag_id,source | source는 manual/lastfm/dataset. tag_id는 tags.json에 있어야 함 |
 | album_style.csv | album_id,color,color2,shape | 선택. 없는 앨범은 mood/energy로 색, ID 해시로 모양을 자동 생성 |
@@ -85,7 +85,7 @@ ID는 영구 식별자로 유지하세요. ID를 바꾸면 개인 기록 연결�
 build 후 브라우저 새로고침. 배포판은 npm.cmd run build. 검증은 `load()` 한 곳에서 모두 수행합니다.
 
 ## 특성 확장
-feature_definitions.json의 features 배열에 id,label,min:0,max:1,enabled,weight,description 추가. version을 올리고 track_features.csv에 값을 입력한 뒤 build.
+feature_definitions.json의 features 배열에 id,label,enabled,weight,description 추가(값 범위는 항상 0~1). version을 올리고 track_features.csv에 같은 이름의 열을 추가해 값을 입력한 뒤 build.
 기본 7개: energy, mood, acoustic, vocal, rhythm, tempo, loudness (tempo·loudness 가중치 0.5).
 특성 ID 의미를 바꾸기보다는 새 ID를 만들고 이전 항목 enabled:false 권장. 가중치 0은 비교 제외.
 검색의 '특성으로 찾기' UI는 정의에서 자동 생성. 가중 절대거리/가중 코사인 지원. 공통 차원 수가 적은 비교는 과대평가될 수 있으므로 표시된 차원 수를 확인하세요. 영벡터/공통값 없음은 코사인 점수 없음.
@@ -93,13 +93,14 @@ feature_definitions.json의 features 배열에 id,label,min:0,max:1,enabled,weig
 ## 저장 구조
 - data/source: 사람이 편집하는 원본 CSV/JSON (진실의 원천, git 관리)
 - python/catalog.py: pandas 검증(validate), SQLite/NumPy/JSON 생성(build), SQLite 검색(search)
-- data/generated/ (git 제외, build로 재생성): catalog.sqlite(분석/SQL 조회용, 브라우저는 읽지 않음), *vectors.npy와 manifest(결측 NaN), quality.json(커버리지 보고)
+- data/generated/ (git 제외, build로 재생성): catalog.sqlite(분석/SQL 조회용, 브라우저는 읽지 않음), quality.json(커버리지 보고), imputation_report.md/json(결측 처리 실험)
 - public/data/catalog.json: 앱이 읽는 유일한 카탈로그(schemaVersion 2, camelCase). Python 없이 실행할 수 있도록 git에 포함
 - dist/ (git 제외): npm run build 결과물
 - src/data/catalogRepository.mjs: 앱 카탈로그 로딩/검색/유사도 경계
 - src/data/userRepository.mjs: 개인기록 저장/이전/내보내기 경계
 - src/data/tasteProfile.mjs: 평가로부터 재계산하는 파생 취향. 별도 원본 저장하지 않음
-- python/analyze.py: NumPy/pandas 분석 보조
+- python/analyze.py: 앨범 특성 요약, 내보낸 개인 기록으로 취향 방향 계산 (pandas)
+- python/impute_experiment.py: 결측 처리 근거 실험 보고서
 - python/import_spotify.py: 원본 데이터셋 → data/source 변환
 - tests/fixtures/demo_source, tests/fixtures/catalog.json: 이전 가상 데모 12장. 데이터가 바뀌어도 테스트 결과가 같도록 파이프라인·UI 테스트에 사용 (`python python/catalog.py build --source tests/fixtures/demo_source --public tests/fixtures`로 재생성)
 
@@ -107,8 +108,8 @@ SQLite는 생성 결과이므로 직접 수정하면 다음 build에서 덮어�
 
 ## 개인화 데이터
 localStorage needle-user-db-v3에 user,preferences,context,ratings,reviews,bookmarks,recommendationFeedback,playlists,playlistItems를 구분 저장. 플레이리스트 항목에 position. 카탈로그 본문은 저장하지 않음.
-온보딩 seedAlbumIds/평가와 오늘의 날씨/장소는 별도. 현재 선택 슬라이더는 일시 UI 상태입니다. featureTargets 자리는 있으나 사용자 목표값 영구 저장 UI는 미적용.
-기존 needle-prototype-v1의 version 1/2는 같은 도메인/포트의 브라우저에서 자동 변환. 이전 원본 키는 초기화 전까지 유지. 기록 오류 시 자동 삭제/덮어쓰기하지 않고 오류 표시. 카탈로그 제거 음악의 기록은 숨기되 내보내기에 보존.
+온보딩 seedAlbumIds/평가와 오늘의 날씨/장소는 별도. 탐색 화면의 슬라이더는 저장하지 않는 일시 UI 상태입니다.
+기록 오류 시 자동 삭제/덮어쓰기하지 않고 오류 표시. 카탈로그 제거 음악의 기록은 숨기되 내보내기에 보존.
 별점 수정은 리뷰와 독립. 설정에서 JSON 내보내기. JSON 재가져오기 UI는 미구현. 로그인/서버 저장/다기기 동기화/공유 권한은 미구현. 로컬 user_id는 인증이 아닙니다.
 
 ## 검색/분석
@@ -128,5 +129,5 @@ py -m unittest discover -s python -p "test_*.py"
 npm.cmd run build
 node tests/smoke.cjs
 ```
-smoke 테스트는 데모 fixture 카탈로그로, data 테스트는 fixture와 실제 카탈로그 무결성을 함께 검사합니다. 검증 결과는 VERIFICATION.txt와 REPORT.md. 실제 브라우저/모바일/스크린리더/외부 API는 별도 검증 필요.
-앨범 아트·음원은 포함하지 않습니다. 외부 목록 CSV/JSON 가져오기 기능 유지, URL 직접 연동 서버는 미포함.
+smoke 테스트는 데모 fixture 카탈로그로, data 테스트는 fixture와 실제 카탈로그 무결성을 함께 검사합니다. 실제 브라우저/모바일/스크린리더/외부 API는 별도 검증 필요.
+앨범 아트 파일·음원은 포함하지 않습니다(커버는 Spotify 이미지 주소). 외부 플레이리스트는 CSV·JSON 파일로 가져옵니다.

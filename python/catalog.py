@@ -11,20 +11,17 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_VERSION = 2
 SHAPES = ('orbit', 'land', 'rain', 'sun', 'grid')
-ROLES = ('primary', 'featured')
 TAG_SOURCES = ('manual', 'lastfm', 'dataset')
 MEASURED_SOURCES = ('manual', 'dataset', 'reccobeats')  # 실측(또는 사람이 입력한) 값
 IMPUTED_SOURCES = ('imputed-album', 'imputed-artist', 'imputed-genre', 'imputed-global')  # 통계적 대체값: 앨범 집계에서 제외
 HEX = re.compile(r'^#[0-9a-fA-F]{6}$')
-UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 
 COLUMNS = {
-    'artists': ['artist_id', 'name', 'mbid', 'spotify_id'],
-    'albums': ['album_id', 'title', 'year', 'primary_genre', 'description', 'cover_url', 'mbid', 'spotify_id', 'source', 'license', 'verification'],
-    'album_artists': ['album_id', 'artist_id', 'role', 'position'],
-    'tracks': ['track_id', 'album_id', 'title', 'position', 'duration_ms', 'isrc', 'spotify_id'],
+    'artists': ['artist_id', 'name', 'spotify_id'],
+    'albums': ['album_id', 'title', 'year', 'primary_genre', 'description', 'cover_url', 'spotify_id', 'source', 'license', 'verification'],
+    'album_artists': ['album_id', 'artist_id', 'position'],  # 피처링은 track_artists 에만
+    'tracks': ['track_id', 'album_id', 'title', 'position', 'duration_ms', 'isrc'],  # Spotify 곡은 track_id = Spotify 곡 ID
     'track_artists': ['track_id', 'artist_id', 'position'],
-    'track_features': ['track_id', 'feature_id', 'value', 'source'],
     'album_tags': ['album_id', 'tag_id', 'source'],
     'album_style': ['album_id', 'color', 'color2', 'shape'],
 }
@@ -80,14 +77,13 @@ def check_refs(df, column, valid, name):
 
 
 def check_external_ids(df, name):
-    for column in ('mbid', 'spotify_id', 'isrc'):
-        if column not in df:
-            continue
-        filled = df[column][df[column] != '']
+    # ISRC 는 녹음 단위라 같은 녹음이 여러 앨범에 실리면 겹칠 수 있다 -> 형식만 검사
+    if 'spotify_id' in df:
+        filled = df.spotify_id[df.spotify_id != '']
         if filled.duplicated().any():
-            fail(f'{name}.{column}: 외부 ID 중복')
-        if column == 'mbid' and not filled.str.fullmatch(UUID).all():
-            fail(f'{name}.mbid: UUID 형식이 아닙니다')
+            fail(f'{name}.spotify_id: 외부 ID 중복')
+    if 'isrc' in df and not df.isrc[df.isrc != ''].str.fullmatch(r'[A-Z]{2}[A-Z0-9]{3}\d{7}').all():
+        fail(f'{name}.isrc: ISRC 형식(예: USSM11300080)이 아닙니다')
 
 
 def unit_values(df, name):
@@ -96,6 +92,23 @@ def unit_values(df, name):
     if bad.any() or not values.dropna().between(0, 1).all():
         fail(f'{name}.value: 0~1 숫자 또는 빈칸이어야 합니다')
     return values
+
+
+def read_track_features(source, feature_ids):
+    """track_features.csv: 곡당 한 줄 (track_id, source, <특성 ID 열들>). 빈칸 = 미측정.
+    내부 계산은 (track_id, feature_id, value, source) 긴 형식으로 바꿔서 한다."""
+    path = source / 'track_features.csv'
+    wide = pd.read_csv(path, dtype=str, keep_default_na=False, encoding='utf-8-sig').apply(lambda c: c.str.strip())
+    expected = ['track_id', 'source'] + feature_ids
+    if list(wide.columns) != expected:
+        fail(f'track_features.csv 헤더 오류: {list(wide.columns)} (필요: {expected}, 특성 열은 feature_definitions 순서)')
+    if wide.track_id.eq('').any() or wide.track_id.duplicated().any():
+        fail('track_features.track_id: 빈 값 또는 중복 (곡당 한 줄)')
+    if not wide.source.isin(MEASURED_SOURCES + IMPUTED_SOURCES).all():
+        fail(f'track_features.source: {MEASURED_SOURCES + IMPUTED_SOURCES} 중 하나여야 합니다')
+    long = wide.melt(id_vars=['track_id', 'source'], var_name='feature_id', value_name='value')
+    long['value'] = unit_values(long, 'track_features')
+    return long.dropna(subset=['value'])[['track_id', 'feature_id', 'value', 'source']].reset_index(drop=True)
 
 
 def load_definitions(source):
@@ -107,8 +120,8 @@ def load_definitions(source):
     for d in features:
         if not isinstance(d.get('enabled'), bool) or not d.get('label') or not d.get('description'):
             fail(f"특성 {d['id']}: enabled/label/description 오류")
-        if d.get('min') != 0 or d.get('max') != 1 or not np.isfinite(float(d['weight'])) or float(d['weight']) < 0:
-            fail(f"특성 {d['id']}: 범위(0~1) 또는 가중치 오류")
+        if not np.isfinite(float(d['weight'])) or float(d['weight']) < 0:  # 모든 특성 값은 0~1 (unit_values 에서 검사)
+            fail(f"특성 {d['id']}: 가중치 오류")
     return defs
 
 
@@ -154,14 +167,12 @@ def load(source=ROOT / 'data/source'):
 
     check_refs(links, 'album_id', albums.album_id, 'album_artists')
     check_refs(links, 'artist_id', artists.artist_id, 'album_artists')
-    if not links.role.isin(ROLES).all():
-        fail(f'album_artists.role: {ROLES} 중 하나여야 합니다')
     if links.duplicated(['album_id', 'artist_id']).any() or links.duplicated(['album_id', 'position']).any():
         fail('album_artists: 같은 앨범에 아티스트 또는 순서 중복')
     links['position'] = positive_int(links, 'position', 'album_artists')
-    no_primary = set(albums.album_id) - set(links[links.role == 'primary'].album_id)
-    if no_primary:
-        fail(f'album_artists: 대표 아티스트(primary)가 없는 앨범 {sorted(no_primary)[:5]}')
+    uncredited_albums = set(albums.album_id) - set(links.album_id)
+    if uncredited_albums:
+        fail(f'album_artists: 아티스트가 없는 앨범 {sorted(uncredited_albums)[:5]}')
 
     check_refs(tracks, 'album_id', albums.album_id, 'tracks')
     tracks['position'] = positive_int(tracks, 'position', 'tracks')
@@ -184,14 +195,8 @@ def load(source=ROOT / 'data/source'):
         fail(f'track_artists: 아티스트가 없는 곡 {sorted(uncredited)[:5]}')
     t['track_artists'] = track_links
 
-    tf = t['track_features']
+    t['track_features'] = tf = read_track_features(source, feature_ids)
     check_refs(tf, 'track_id', tracks.track_id, 'track_features')
-    check_refs(tf, 'feature_id', feature_ids, 'track_features')
-    if tf.duplicated(['track_id', 'feature_id']).any():
-        fail('track_features: (track_id, feature_id) 중복')
-    tf['value'] = unit_values(tf, 'track_features')
-    if not tf.source.isin(MEASURED_SOURCES + IMPUTED_SOURCES).all():
-        fail(f'track_features.source: {MEASURED_SOURCES + IMPUTED_SOURCES} 중 하나여야 합니다')
 
     tags = t['album_tags']
     check_refs(tags, 'album_id', albums.album_id, 'album_tags')
@@ -242,7 +247,7 @@ def derive_style(album_id, features):
 
 
 def external_ids(row, columns):
-    camel = {'mbid': 'mbid', 'spotify_id': 'spotifyId', 'isrc': 'isrc'}
+    camel = {'spotify_id': 'spotifyId', 'isrc': 'isrc'}
     return {camel[c]: row[c] for c in columns if row.get(c)}
 
 
@@ -266,7 +271,7 @@ def to_payload(data, ids, track_matrix, album_matrix, support):
         albums.append({
             'id': aid, 'title': row.title, 'year': None if pd.isna(row.year) else int(row.year), 'primaryGenre': row.primary_genre,
             'description': row.description, 'coverUrl': row.cover_url or None, 'artistIds': album_artists[aid], 'tagIds': album_tags.get(aid, []),
-            'externalIds': external_ids(row, ('mbid', 'spotify_id')),
+            'externalIds': external_ids(row, ('spotify_id',)),
             'provenance': {'source': row.source, 'license': row.license, 'verification': row.verification},
             'style': style, 'features': features,
             'featureSupport': {k: int(support.at[aid, k]) for k in ids},
@@ -279,11 +284,11 @@ def to_payload(data, ids, track_matrix, album_matrix, support):
             'id': row.track_id, 'albumId': row.album_id, 'title': row.title, 'position': int(row.position),
             'artistIds': track_artists[row.track_id],
             'durationMs': int(row.duration_ms) if row.duration_ms else None,
-            'externalIds': external_ids(row, ('isrc', 'spotify_id')),
+            'externalIds': external_ids(row, ('isrc',)),
             'features': {k: nullable(track_matrix.at[row.track_id, k]) for k in ids},
             'featureSource': feature_source.get(row.track_id),
         })
-    artists = [{'id': r.artist_id, 'name': r['name'], 'externalIds': external_ids(r, ('mbid', 'spotify_id'))}
+    artists = [{'id': r.artist_id, 'name': r['name'], 'externalIds': external_ids(r, ('spotify_id',))}
                for _, r in data['artists'].iterrows()]
     return {
         'schemaVersion': SCHEMA_VERSION,
@@ -307,13 +312,13 @@ def write_sqlite(path, data, album_matrix, support):
     with closing(sqlite3.connect(temp)) as con:
         con.executescript('''
 PRAGMA foreign_keys=ON;
-CREATE TABLE artists(artist_id TEXT PRIMARY KEY, name TEXT NOT NULL, mbid TEXT, spotify_id TEXT);
+CREATE TABLE artists(artist_id TEXT PRIMARY KEY, name TEXT NOT NULL, spotify_id TEXT);
 CREATE TABLE albums(album_id TEXT PRIMARY KEY, title TEXT NOT NULL, year INTEGER, primary_genre TEXT NOT NULL,
-  description TEXT, cover_url TEXT, mbid TEXT, spotify_id TEXT, source TEXT, license TEXT, verification TEXT);
-CREATE TABLE album_artists(album_id TEXT REFERENCES albums, artist_id TEXT REFERENCES artists, role TEXT, position INTEGER,
+  description TEXT, cover_url TEXT, spotify_id TEXT, source TEXT, license TEXT, verification TEXT);
+CREATE TABLE album_artists(album_id TEXT REFERENCES albums, artist_id TEXT REFERENCES artists, position INTEGER,
   PRIMARY KEY(album_id, artist_id));
 CREATE TABLE tracks(track_id TEXT PRIMARY KEY, album_id TEXT REFERENCES albums, title TEXT NOT NULL, position INTEGER,
-  duration_ms INTEGER, isrc TEXT, spotify_id TEXT, UNIQUE(album_id, position));
+  duration_ms INTEGER, isrc TEXT, UNIQUE(album_id, position));
 CREATE TABLE track_artists(track_id TEXT REFERENCES tracks, artist_id TEXT REFERENCES artists, position INTEGER,
   PRIMARY KEY(track_id, artist_id));
 CREATE TABLE feature_definitions(feature_id TEXT PRIMARY KEY, label TEXT, weight REAL, enabled INTEGER, description TEXT);
@@ -352,18 +357,11 @@ def build(source=ROOT / 'data/source', output=ROOT / 'data/generated', public=RO
     output, public = Path(output), Path(public)
     output.mkdir(parents=True, exist_ok=True); public.mkdir(parents=True, exist_ok=True)
     ids, track_matrix, album_matrix, support = aggregate(data)
-    version = data['definitions']['version']
+    required = [k for k in ('energy', 'mood') if k in ids]  # 앱의 메인 추천이 쓰는 특성
+    lacking = album_matrix.index[album_matrix[required].isna().any(axis=1)].tolist()
+    if lacking:
+        fail(f'energy/mood 실측값이 있는 곡이 하나도 없는 앨범 {lacking[:5]} (메인 추천에 필요)')
 
-    # NaN = 미측정. 0으로 채우지 않는다.
-    np.save(output / 'track_vectors.npy', track_matrix.to_numpy(dtype=float), allow_pickle=False)
-    np.save(output / 'album_vectors.npy', album_matrix.to_numpy(dtype=float), allow_pickle=False)
-    write_text_atomic(output / 'track_vectors_manifest.json', json.dumps(
-        {'trackIds': list(track_matrix.index), 'featureIds': ids, 'featureVersion': version, 'missing': 'NaN'},
-        ensure_ascii=False, indent=2))
-    write_text_atomic(output / 'vectors_manifest.json', json.dumps(
-        {'schemaVersion': SCHEMA_VERSION, 'albumIds': list(album_matrix.index), 'featureIds': ids, 'featureVersion': version,
-         'missing': 'NaN', 'definition': 'album vector = mean of its tracks (track_features.csv)'},
-        ensure_ascii=False, indent=2))
     write_sqlite(output / 'catalog.sqlite', data, album_matrix, support)
 
     payload = to_payload(data, ids, track_matrix, album_matrix, support)

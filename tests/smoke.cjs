@@ -1,10 +1,9 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {JSDOM,VirtualConsole}=require('jsdom');
 const errors=[],vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));vc.on('error',(...a)=>errors.push(a.join(' ')));
-const html=process.argv.includes('--standalone')?fs.readFileSync(path.join(__dirname,'../NEEDLE_미리보기.html'),'utf8'):'<!doctype html><html><body><div id="root"></div></body></html>';
-const standalone=process.argv.includes('--standalone');
-const dom=new JSDOM(html,{url:'https://needle.test',runScripts:standalone?'dangerously':'outside-only',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.scrollTo=()=>{};w.fetch=async()=>({ok:true,json:async()=>JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/catalog.json'),'utf8'))});}}),w=dom.window;
-if(!standalone){const script=fs.readdirSync(path.join(__dirname,'../dist/assets')).find(f=>f.endsWith('.js'));w.eval(fs.readFileSync(path.join(__dirname,'../dist/assets',script),'utf8'));}
+const html='<!doctype html><html><body><div id="root"></div></body></html>';
+const dom=new JSDOM(html,{url:'https://needle.test',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.scrollTo=()=>{};w.fetch=async()=>({ok:true,json:async()=>JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/catalog.json'),'utf8'))});}}),w=dom.window;
+const script=fs.readdirSync(path.join(__dirname,'../dist/assets')).find(f=>f.endsWith('.js'));w.eval(fs.readFileSync(path.join(__dirname,'../dist/assets',script),'utf8'));
 const wait=()=>new Promise(r=>setTimeout(r,35));
 const buttons=()=>[...w.document.querySelectorAll('button')];
 async function click(text){const b=buttons().find(x=>x.textContent.trim()===text);assert(b,'button missing: '+text);assert(!b.disabled,'disabled: '+text);b.click();await wait();}
@@ -24,10 +23,10 @@ async function close(){w.document.querySelector('button[aria-label="닫기"]').c
  await click('탐색02');await includes('이 방향으로 찾기');assert(w.document.querySelectorAll('.album-card').length);await click('내 취향이 아님');assert.equal(data().hidden.length,1);
  await click('기록03');assert(w.document.querySelector('#root').textContent.includes('첫 번째 감상'));assert(w.document.querySelector('#root').textContent.includes('다시 들어 남긴 새로운 감상'));
  await click('플레이리스트');await click('외부 목록 가져오기');await click('Spotify');input(w.document.querySelector('#import-text'),'title,artist,album,url\n창문 너머,서늘,Blue Hour,\n외부 음악,외부 아티스트,외부 앨범,https://example.com/song');await wait();await click('목록 분석 및 미리보기');assert(w.document.querySelector('#root').textContent.includes('일치 1곡'));await click('이 목록을 내 플레이리스트로 가져오기');assert.equal(data().playlists[0].importedTracks.length,2);assert.equal(data().playlists[0].trackIds.length,1);assert(w.document.querySelector('#root').textContent.includes('외부 음악'));assert(w.document.querySelector('#root').textContent.includes('이 플레이리스트의 다음 곡'));
- await click('목록으로');await click('외부 목록 가져오기');await click('플레이리스트 URL');input(w.document.querySelector('#playlist-url'),'https://www.youtube.com/playlist?list=EXAMPLE');await wait();await click('URL에서 목록 요청');assert(w.document.querySelector('[role=alert]').textContent.includes('아직 구성되지'));await close();
+ await click('목록으로');
  await click('외부 목록 가져오기');await click('Apple Music');input(w.document.querySelector('#import-text'),'title,artist,album\nOutside,Someone,Else');await wait();await click('목록 분석 및 미리보기');await click('이 목록을 내 플레이리스트로 가져오기');assert.equal(data().playlists[1].trackIds.length,0);assert(!w.document.querySelector('#root').textContent.includes('이 플레이리스트의 다음 곡'));assert(w.document.querySelector('#root').textContent.includes('일치 곡이 없어'));
  await click('설정');await click('모두 복원');assert.equal(data().hidden.length,0);await click('변경하기');await click('맑은 날');await click('산책길');await click('선택 완료');assert.equal(data().weather,'맑은 날');assert.equal(data().place,'산책길');
  await click('초기화');await click('취소');assert.equal(data().logs.length,2);await click('초기화');await click('삭제하기');assert.equal(data().logs.length,0);await click('샘플 채우기');assert.equal(data().logs.length,2);assert.equal(Object.keys(data().ratings).length,3);
  await click('검색04');await click('Blue Hour');await includes('내 별점');await click('별점 삭제');await click('삭제하기');assert(!data().ratings.a1);assert.equal(data().logs.length,2,'rating deletion preserves all reviews');
- assert.equal(errors.length,0,errors.join('\n'));console.log('PASS '+(standalone?'standalone':'production')+': onboarding; independent star edits; append-only dated reviews; history preservation; search; saves; recommendations; dismiss/restore; external CSV import; unmatched preservation; URL unconfigured error; context keywords; reset confirmation; rating deletion.');dom.window.close();
+ assert.equal(errors.length,0,errors.join('\n'));console.log('PASS production: onboarding; independent star edits; append-only dated reviews; history preservation; search; saves; recommendations; dismiss/restore; external CSV import; unmatched preservation; context keywords; reset confirmation; rating deletion.');dom.window.close();
 })().catch(e=>{console.error(e);dom.window.close();process.exitCode=1;});

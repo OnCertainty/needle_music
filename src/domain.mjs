@@ -24,14 +24,6 @@ export function parseCSV(text){
  const headers=rows.shift().map(norm);if(new Set(headers).size!==headers.length)throw new Error('중복 CSV 헤더를 제거해 주세요.');
  return rows.map((r,i)=>{if(r.length!==headers.length)throw new Error(`CSV ${i+2}행의 열 수가 달라요.`);return Object.fromEntries(headers.map((h,j)=>[h,r[j]]));});
 }
-export function providerFromUrl(value){
- let u;try{u=new URL(value);}catch{throw new Error('올바른 플레이리스트 URL을 입력해 주세요.');}
- if(u.protocol!=='https:'||u.username||u.password||u.port)throw new Error('인증 정보 없는 HTTPS URL만 지원합니다.');
- if(['youtube.com','www.youtube.com','music.youtube.com'].includes(u.hostname)&&u.searchParams.get('list')&&['/playlist','/watch'].includes(u.pathname))return 'YouTube';
- if(u.hostname==='open.spotify.com'&&/^\/(?:intl-[^/]+\/)?playlist\/[^/]+\/?$/.test(u.pathname))return 'Spotify';
- if(u.hostname==='music.apple.com'&&u.pathname.includes('/playlist/'))return 'Apple Music';
- throw new Error('YouTube, Spotify, Apple Music의 플레이리스트 URL을 입력해 주세요.');
-}
 function safeUrl(v){if(!v)return '';try{const u=new URL(v);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}}
 export function normalizeImport(text,format,source,catalogTracks){
  let raw;try{raw=format==='csv'?parseCSV(text):JSON.parse(text);}catch(e){throw new Error(format==='json'?'JSON 형식을 확인해 주세요.':e.message);}

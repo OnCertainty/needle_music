@@ -57,11 +57,14 @@ class FetchReccoBeatsTests(unittest.TestCase):
             asked = []
             def fake(ids):
                 asked.append(list(ids))
-                return {'a': {'energy': 0.5}}
+                return {'a': {'isrc': 'X', 'energy': 0.5}}
             fetch(['a', 'b'], cache_file, fake)
-            self.assertEqual(json.loads(cache_file.read_text(encoding='utf8')), {'a': {'energy': 0.5}, 'b': None})
+            self.assertEqual(json.loads(cache_file.read_text(encoding='utf8')), {'a': {'isrc': 'X', 'energy': 0.5}, 'b': None})
             fetch(['a', 'b', 'c'], cache_file, fake)  # a, b 는 캐시(없음도 기록) -> c 만 요청
             self.assertEqual(asked, [['a', 'b'], ['c']])
+            cache_file.write_text(json.dumps({'old': {'energy': 0.1}}), encoding='utf8')
+            fetch(['old'], cache_file, fake)  # ISRC 가 없던 예전 캐시 항목은 다시 요청
+            self.assertEqual(asked[-1], ['old'])
 
 if __name__ == '__main__':
     unittest.main()

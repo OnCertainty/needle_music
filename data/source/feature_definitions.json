@@ -5,8 +5,6 @@
     {
       "id": "energy",
       "label": "에너지",
-      "min": 0,
-      "max": 1,
       "enabled": true,
       "weight": 1,
       "description": "0 차분함 ↔ 1 활동적. Spotify energy"
@@ -14,8 +12,6 @@
     {
       "id": "mood",
       "label": "밝기",
-      "min": 0,
-      "max": 1,
       "enabled": true,
       "weight": 1,
       "description": "0 어두움 ↔ 1 밝음. Spotify valence"
@@ -23,8 +19,6 @@
     {
       "id": "acoustic",
       "label": "어쿠스틱 성향",
-      "min": 0,
-      "max": 1,
       "enabled": true,
       "weight": 1,
       "description": "Spotify acousticness"
@@ -32,8 +26,6 @@
     {
       "id": "vocal",
       "label": "보컬 중심",
-      "min": 0,
-      "max": 1,
       "enabled": true,
       "weight": 1,
       "description": "1 − Spotify instrumentalness"
@@ -41,8 +33,6 @@
     {
       "id": "rhythm",
       "label": "리듬 중심",
-      "min": 0,
-      "max": 1,
       "enabled": true,
       "weight": 1,
       "description": "Spotify danceability"
@@ -50,8 +40,6 @@
     {
       "id": "tempo",
       "label": "템포",
-      "min": 0,
-      "max": 1,
       "enabled": true,
       "weight": 0.5,
       "description": "BPM을 데이터셋 1~99 백분위(66.4~193.7 BPM)로 0~1 정규화, 범위 밖은 0/1로 자름"
@@ -59,8 +47,6 @@
     {
       "id": "loudness",
       "label": "음량",
-      "min": 0,
-      "max": 1,
       "enabled": true,
       "weight": 0.5,
       "description": "dB를 데이터셋 1~99 백분위(-28.4~-1.6 dB)로 0~1 정규화, 범위 밖은 0/1로 자름"

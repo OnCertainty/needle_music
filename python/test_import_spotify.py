@@ -68,7 +68,7 @@ class ImportSpotifyTests(unittest.TestCase):
         self.assertEqual(albums.primary_genre[0], 'K-팝')
         self.assertEqual(albums.year[0], '')
 
-        f = pd.read_csv(self.out / 'track_features.csv').pivot(index='track_id', columns='feature_id', values='value')
+        f = pd.read_csv(self.out / 'track_features.csv').set_index('track_id').drop(columns='source')
         self.assertTrue(((f >= 0) & (f <= 1)).all().all())
         self.assertEqual(set(f.columns), {'energy', 'mood', 'acoustic', 'vocal', 'rhythm', 'tempo', 'loudness'})
         self.assertAlmostEqual(f.at['t1', 'vocal'], 0.8)   # 1 - instrumentalness
@@ -109,14 +109,12 @@ class ImportSpotifyTests(unittest.TestCase):
         self.assertEqual(list(tracks.track_id), ['t1', 'new1', 't2alt', 't3', 't4'])  # Spotify 트랙 순서, 데이터셋 t2 는 t2alt 로 합쳐짐
         albums = pd.read_csv(self.out / 'albums.csv', dtype=str, keep_default_na=False)
         self.assertEqual((albums.year[0], albums.cover_url[0], albums.spotify_id[0]), ('2021', 'https://i.scdn.co/image/moon640', 'spMoon'))
-        features = pd.read_csv(self.out / 'track_features.csv')
-        source = features.drop_duplicates('track_id').set_index('track_id').source
-        self.assertEqual(source['t2alt'], 'dataset')         # 같은 곡명의 데이터셋 곡 특성을 연결
-        self.assertEqual(source['new1'], 'imputed-album')    # 실측값이 없으면 같은 앨범 평균
-        new1 = features[features.track_id == 'new1'].set_index('feature_id').value
-        self.assertNotIn('tempo', new1.index)                # tempo 는 대체하지 않음
-        measured = features[(features.source == 'dataset') & (features.feature_id == 'energy')].value
-        self.assertAlmostEqual(new1['energy'], measured.mean(), places=3)
+        features = pd.read_csv(self.out / 'track_features.csv').set_index('track_id')
+        self.assertEqual(features.source['t2alt'], 'dataset')         # 같은 곡명의 데이터셋 곡 특성을 연결
+        self.assertEqual(features.source['new1'], 'imputed-album')    # 실측값이 없으면 같은 앨범 평균
+        self.assertTrue(pd.isna(features.tempo['new1']))              # tempo 는 대체하지 않음
+        measured = features[features.source == 'dataset'].energy
+        self.assertAlmostEqual(features.energy['new1'], measured.mean(), places=3)
         artists = pd.read_csv(self.out / 'artists.csv', dtype=str)
         self.assertEqual(sorted(artists.spotify_id), ['spLuna', 'spSol'])  # 이름만 있던 데이터셋 'Luna' 도 Spotify ID 로 합쳐짐
 
@@ -140,14 +138,15 @@ class ImportSpotifyTests(unittest.TestCase):
         (cache / 'albums' / 'spMoon.json').write_text(json.dumps(album), encoding='utf8')
         (cache / 'album_map.json').write_text(json.dumps({album_id: {'spotifyAlbumId': 'spMoon'}}), encoding='utf8')
         recco = self.path / 'recco.json'
-        recco.write_text(json.dumps({'new1': {'energy': 0.9, 'valence': 0.1, 'acousticness': 0.2, 'instrumentalness': 0.5,
+        recco.write_text(json.dumps({'new1': {'isrc': 'kra012345678', 'energy': 0.9, 'valence': 0.1, 'acousticness': 0.2, 'instrumentalness': 0.5,
                                               'danceability': 0.3, 'tempo': 120.0, 'loudness': -8.0, 'mode': 1}}), encoding='utf8')
         build_source(self.raw, self.out, cache, recco)
-        f = pd.read_csv(self.out / 'track_features.csv')
-        new1 = f[f.track_id == 'new1'].set_index('feature_id')
-        self.assertEqual(set(new1.source), {'reccobeats'})
-        self.assertEqual((new1.value['energy'], new1.value['mood'], new1.value['vocal']), (0.9, 0.1, 0.5))
-        self.assertIn('tempo', new1.index)  # 실측값이면 tempo 도 포함
+        new1 = pd.read_csv(self.out / 'track_features.csv').set_index('track_id').loc['new1']
+        self.assertEqual(new1.source, 'reccobeats')
+        self.assertEqual((new1.energy, new1.mood, new1.vocal), (0.9, 0.1, 0.5))
+        self.assertFalse(pd.isna(new1.tempo))  # 실측값이면 tempo 도 포함
+        tracks = pd.read_csv(self.out / 'tracks.csv', dtype=str, keep_default_na=False).set_index('track_id')
+        self.assertEqual(tracks.isrc['new1'], 'KRA012345678')  # ReccoBeats 의 ISRC (대문자로 정리)
 
 
 if __name__ == '__main__':

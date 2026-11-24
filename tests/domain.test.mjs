@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {appendReview,negativePenalty,normalizeImport,parseCSV,providerFromUrl} from '../src/domain.mjs';
+import {appendReview,negativePenalty,normalizeImport,parseCSV} from '../src/domain.mjs';
 const a={id:'a',genre:'재즈',energy:30,mood:40,tags:['비']};
 const b={id:'b',genre:'재즈',energy:35,mood:45,tags:['비']};
 const c={id:'c',genre:'록',energy:95,mood:95,tags:['운동']};
@@ -11,5 +11,4 @@ const csv='\uFEFFtitle,artist,album,url\r\n"Track, One",Artist,Album,https://exa
 const result=normalizeImport(csv,'csv','Spotify',tracks);assert.equal(result.importedTracks.length,2);assert.deepEqual(result.trackIds,['t1']);assert.equal(result.duplicates,1);assert.equal(result.importedTracks[1].matchedId,null);assert.equal(result.importedTracks[1].url,'');
 assert.equal(parseCSV('title,artist\n"a\nnew line","b"')[0].title,'a\nnew line');assert.throws(()=>parseCSV('title,artist\n"bad,b'));assert.throws(()=>normalizeImport('{bad','json','YouTube',tracks));assert.throws(()=>normalizeImport('title,artist\nx,','csv','YouTube',tracks));
 const spotify=normalizeImport('Track Name,Artist Name(s),Album Name\n"Track, One",Artist,Album','csv','Spotify',tracks);assert.equal(spotify.trackIds[0],'t1');
-assert.equal(providerFromUrl('https://www.youtube.com/playlist?list=x'),'YouTube');assert.equal(providerFromUrl('https://open.spotify.com/playlist/abc'),'Spotify');assert.equal(providerFromUrl('https://music.apple.com/kr/playlist/title/pl.x'),'Apple Music');assert.throws(()=>providerFromUrl('https://open.spotify.com.evil.test/playlist/a'));assert.throws(()=>providerFromUrl('https://user:pass@open.spotify.com/playlist/a'));
-console.log('PASS domain: dated review append/sort; negative similarity penalty and cap; CSV quotes/newlines/BOM; JSON; duplicate handling; unknown-track retention; unsafe URL removal; Spotify aliases; provider URL validation.');
+console.log('PASS domain: dated review append/sort; negative similarity penalty and cap; CSV quotes/newlines/BOM; JSON; duplicate handling; unknown-track retention; unsafe URL removal; Spotify aliases.');

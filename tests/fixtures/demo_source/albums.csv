@@ -1,13 +1,13 @@
-album_id,title,year,primary_genre,description,cover_url,mbid,spotify_id,source,license,verification
-a1,Blue Hour,2024,인디 팝,도시의 불빛이 하나둘 켜지는 시간. 낮은 목소리와 느린 기타가 남기는 여백.,,,,self-authored-fiction,project-demo,fictional
-a2,Soft Landing,2023,앰비언트,"하루의 소음을 조용히 내려놓게 하는, 느리고 넓은 소리의 풍경.",,,,self-authored-fiction,project-demo,fictional
-a3,After the Rain,2025,재즈,젖은 골목을 천천히 걷듯 흐르는 피아노와 작은 리듬의 대화.,,,,self-authored-fiction,project-demo,fictional
-a4,Daylight Radio,2024,소울,"활짝 열린 창문, 느긋한 그루브. 일상에 햇살을 더하는 소울 사운드.",,,,self-authored-fiction,project-demo,fictional
-a5,Night Drive,2022,일렉트로닉,반복되는 신시사이저와 도시의 리듬을 따라 밤의 가장자리를 달린다.,,,,self-authored-fiction,project-demo,fictional
-a6,작은 숲,2021,포크,나무 사이로 스며드는 목소리. 소박한 기타와 일상의 작은 이야기들.,,,,self-authored-fiction,project-demo,fictional
-a7,Velvet Motion,2025,알앤비,매끄러운 베이스와 겹겹의 보컬이 만드는 따뜻하고 짙은 움직임.,,,,self-authored-fiction,project-demo,fictional
-a8,Heatwave,2023,인디 록,거친 기타와 맑은 멜로디. 끝나지 않을 여름을 향해 달리는 네 곡.,,,,self-authored-fiction,project-demo,fictional
-a9,Quiet Geometry,2020,앰비언트,아주 작은 소리의 변화에 집중하는 시간. 정적인 질감과 규칙적인 여백.,,,,self-authored-fiction,project-demo,fictional
-a10,City Bloom,2025,인디 팝,익숙한 거리에서 발견한 낯선 색. 산뜻한 멜로디로 채운 도시 산책.,,,,self-authored-fiction,project-demo,fictional
-a11,Still / Moving,2018,재즈,"피아노, 베이스, 드럼. 세 악기가 조심스럽게 주고받는 오래 남는 대화.",,,,self-authored-fiction,project-demo,fictional
-a12,먼 계절,2017,포크,지나간 계절의 감정을 담담하게 노래하는 목소리와 어쿠스틱 기타.,,,,self-authored-fiction,project-demo,fictional
+album_id,title,year,primary_genre,description,cover_url,spotify_id,source,license,verification
+a1,Blue Hour,2024,인디 팝,도시의 불빛이 하나둘 켜지는 시간. 낮은 목소리와 느린 기타가 남기는 여백.,,,self-authored-fiction,project-demo,fictional
+a2,Soft Landing,2023,앰비언트,"하루의 소음을 조용히 내려놓게 하는, 느리고 넓은 소리의 풍경.",,,self-authored-fiction,project-demo,fictional
+a3,After the Rain,2025,재즈,젖은 골목을 천천히 걷듯 흐르는 피아노와 작은 리듬의 대화.,,,self-authored-fiction,project-demo,fictional
+a4,Daylight Radio,2024,소울,"활짝 열린 창문, 느긋한 그루브. 일상에 햇살을 더하는 소울 사운드.",,,self-authored-fiction,project-demo,fictional
+a5,Night Drive,2022,일렉트로닉,반복되는 신시사이저와 도시의 리듬을 따라 밤의 가장자리를 달린다.,,,self-authored-fiction,project-demo,fictional
+a6,작은 숲,2021,포크,나무 사이로 스며드는 목소리. 소박한 기타와 일상의 작은 이야기들.,,,self-authored-fiction,project-demo,fictional
+a7,Velvet Motion,2025,알앤비,매끄러운 베이스와 겹겹의 보컬이 만드는 따뜻하고 짙은 움직임.,,,self-authored-fiction,project-demo,fictional
+a8,Heatwave,2023,인디 록,거친 기타와 맑은 멜로디. 끝나지 않을 여름을 향해 달리는 네 곡.,,,self-authored-fiction,project-demo,fictional
+a9,Quiet Geometry,2020,앰비언트,아주 작은 소리의 변화에 집중하는 시간. 정적인 질감과 규칙적인 여백.,,,self-authored-fiction,project-demo,fictional
+a10,City Bloom,2025,인디 팝,익숙한 거리에서 발견한 낯선 색. 산뜻한 멜로디로 채운 도시 산책.,,,self-authored-fiction,project-demo,fictional
+a11,Still / Moving,2018,재즈,"피아노, 베이스, 드럼. 세 악기가 조심스럽게 주고받는 오래 남는 대화.",,,self-authored-fiction,project-demo,fictional
+a12,먼 계절,2017,포크,지나간 계절의 감정을 담담하게 노래하는 목소리와 어쿠스틱 기타.,,,self-authored-fiction,project-demo,fictional
