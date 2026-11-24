@@ -4,22 +4,25 @@ const errors=[],vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.mess
 const html='<!doctype html><html><body><div id="root"></div></body></html>';
 const dom=new JSDOM(html,{url:'https://needle.test',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.scrollTo=()=>{};w.fetch=async()=>({ok:true,json:async()=>JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/catalog.json'),'utf8'))});}}),w=dom.window;
 const script=fs.readdirSync(path.join(__dirname,'../dist/assets')).find(f=>f.endsWith('.js'));w.eval(fs.readFileSync(path.join(__dirname,'../dist/assets',script),'utf8'));
+const catalogSize=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/catalog.json'),'utf8')).albums.length;
 const wait=()=>new Promise(r=>setTimeout(r,35));
 const buttons=()=>[...w.document.querySelectorAll('button')];
 async function click(text){const b=buttons().find(x=>x.textContent.trim()===text);assert(b,'button missing: '+text);assert(!b.disabled,'disabled: '+text);b.click();await wait();}
 async function includes(text){const b=buttons().find(x=>x.textContent.includes(text));assert(b,'button missing: '+text);b.click();await wait();}
-const data=()=>{const d=JSON.parse(w.localStorage.getItem('needle-user-db-v3'));return {ratings:Object.fromEntries(d.ratings.map(r=>[r.albumId,r.score])),logs:d.reviews,seeds:d.preferences.seedAlbumIds,saved:d.bookmarks.map(b=>b.entityType+':'+b.entityId),hidden:d.recommendationFeedback.map(f=>f.albumId),playlists:d.playlists.map(p=>({...p,trackIds:d.playlistItems.filter(i=>i.playlistId===p.id).map(i=>i.trackId)})),...d.context};};
+const data=()=>{const d=JSON.parse(w.localStorage.getItem('needle-user-db-v3'));return {ratings:Object.fromEntries(d.ratings.map(r=>[r.albumId,r.score])),logs:d.reviews,seeds:d.preferences.seedAlbumIds,saved:d.bookmarks.map(b=>b.entityType+':'+b.entityId),later:(d.listenLater||[]).map(x=>x.entityType+':'+x.entityId),hidden:d.recommendationFeedback.map(f=>f.albumId),playlists:d.playlists.map(p=>({...p,trackIds:d.playlistItems.filter(i=>i.playlistId===p.id).map(i=>i.trackId)})),...d.context};};
 function input(el,value){assert(el,'input missing');const proto=el.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,value);el.dispatchEvent(new w.Event('input',{bubbles:true}));}
+// 별점 컴포넌트는 키보드로 조작: Home=0.5점, →=+0.5점
+async function rate(score){const el=w.document.querySelector('.modal [role=slider]');assert(el,'star rating missing');const key=k=>el.dispatchEvent(new w.KeyboardEvent('keydown',{key:k,bubbles:true}));key('Home');await wait();for(let v=0.5;v<score;v+=0.5){key('ArrowRight');await wait();}assert.equal(el.getAttribute('aria-valuenow'),String(score));}
 async function close(){w.document.querySelector('button[aria-label="닫기"]').click();await wait();}
 (async()=>{
  await wait();assert(w.document.querySelector('#root').textContent.includes('오늘은 어떤 소리에'));
- await click('취향 찾기');w.document.querySelector('.seed-card').click();await wait();await includes('개로 시작');await includes('평가하고 다음');assert.equal(Object.keys(data().ratings).length,1);assert.equal(data().logs.length,0,'rating alone must not add timeline');await includes('여기까지 하고 추천 보기');assert.equal(data().seeds.length,1);
+ await click('취향 찾기');const before=w.document.querySelectorAll('.seed-card').length;w.document.querySelector('.seed-card').click();await wait();const added=Math.min(3,catalogSize-before);assert.equal(w.document.querySelectorAll('.seed-card').length,before+added,'picking an album adds up to 3 similar albums');assert.equal(w.document.querySelectorAll('.seed-card.related').length,added);w.document.querySelector('.seed-card').click();await wait();w.document.querySelector('.seed-card').click();await wait();assert.equal(w.document.querySelectorAll('.seed-card').length,before+added,'re-picking does not add more');await includes('개로 시작');await includes('평가하고 다음');assert.equal(Object.keys(data().ratings).length,1);assert.equal(data().logs.length,0,'rating alone must not add timeline');await includes('여기까지 하고 추천 보기');assert.equal(data().seeds.length,1);
  await click('검색04');input(w.document.querySelector('input[aria-label="앨범 곡 아티스트 검색"]'),'Blue');await wait();assert.equal(w.document.querySelectorAll('.album-card').length,1);
  await click('Blue Hour');await includes('내 별점');await click('별점 저장');assert.equal(data().logs.length,0);
  await click('Blue Hour');await click('+ 감상 리뷰 추가');input(w.document.querySelector('#review'),'첫 번째 감상');input(w.document.querySelector('#listened-at'),'2026-10-20T21:00');await wait();await click('리뷰 추가 저장');assert.equal(data().logs.length,1);
  await click('Blue Hour');await click('+ 감상 리뷰 추가');input(w.document.querySelector('#review'),'다시 들어 남긴 새로운 감상');input(w.document.querySelector('#listened-at'),'2026-10-21T21:00');await wait();await click('리뷰 추가 저장');assert.equal(data().logs.length,2);assert.equal(data().logs[1].text,'첫 번째 감상');
- await click('Blue Hour');await includes('내 별점');input(w.document.querySelector('#rating-slider'),'2');await wait();await click('별점 저장');assert.equal(data().ratings.a1,2);assert.equal(data().logs.length,2,'star edits must preserve review timeline');
- await click('Blue Hour');await click('들어보고 싶어요');assert(data().saved.includes('album:a1'));await close();
+ await click('Blue Hour');await includes('내 별점');await rate(2);await click('별점 저장');assert.equal(data().ratings.a1,2);assert.equal(data().logs.length,2,'star edits must preserve review timeline');
+ await click('Blue Hour');await click('관심 앨범에 담기');assert(data().saved.includes('album:a1'));await click('나중에 들어볼래요');assert(data().later.includes('album:a1'));assert(!data().later.some(k=>k.startsWith('album:')&&data().saved.includes(k)&&k!=='album:a1'));assert(w.document.querySelector('.modal .later-btn').getAttribute('aria-pressed')==='true');await close();
  await click('탐색02');await includes('이 방향으로 찾기');assert(w.document.querySelectorAll('.album-card').length);await click('내 취향이 아님');assert.equal(data().hidden.length,1);
  await click('기록03');assert(w.document.querySelector('#root').textContent.includes('첫 번째 감상'));assert(w.document.querySelector('#root').textContent.includes('다시 들어 남긴 새로운 감상'));
  await click('플레이리스트');await click('외부 목록 가져오기');await click('Spotify');input(w.document.querySelector('#import-text'),'title,artist,album,url\n창문 너머,서늘,Blue Hour,\n외부 음악,외부 아티스트,외부 앨범,https://example.com/song');await wait();await click('목록 분석 및 미리보기');assert(w.document.querySelector('#root').textContent.includes('일치 1곡'));await click('이 목록을 내 플레이리스트로 가져오기');assert.equal(data().playlists[0].importedTracks.length,2);assert.equal(data().playlists[0].trackIds.length,1);assert(w.document.querySelector('#root').textContent.includes('외부 음악'));assert(w.document.querySelector('#root').textContent.includes('이 플레이리스트의 다음 곡'));
@@ -28,5 +31,47 @@ async function close(){w.document.querySelector('button[aria-label="닫기"]').c
  await click('설정');await click('모두 복원');assert.equal(data().hidden.length,0);await click('변경하기');await click('맑은 날');await click('산책길');await click('선택 완료');assert.equal(data().weather,'맑은 날');assert.equal(data().place,'산책길');
  await click('초기화');await click('취소');assert.equal(data().logs.length,2);await click('초기화');await click('삭제하기');assert.equal(data().logs.length,0);await click('샘플 채우기');assert.equal(data().logs.length,2);assert.equal(Object.keys(data().ratings).length,3);
  await click('검색04');await click('Blue Hour');await includes('내 별점');await click('별점 삭제');await click('삭제하기');assert(!data().ratings.a1);assert.equal(data().logs.length,2,'rating deletion preserves all reviews');
- assert.equal(errors.length,0,errors.join('\n'));console.log('PASS production: onboarding; independent star edits; append-only dated reviews; history preservation; search; saves; recommendations; dismiss/restore; external CSV import; unmatched preservation; context keywords; reset confirmation; rating deletion.');dom.window.close();
+ // 수록곡 행: 하트 = 관심 목록, 플레이리스트 버튼 = 담기 창(기존 목록 선택 또는 새로 만들기), 닫으면 앨범 상세로 복귀
+ await click('Blue Hour');const label=t=>w.document.querySelector(`.modal button[aria-label="${t}"]`);
+ label('창문 너머 관심 목록에 담기').click();await wait();assert(data().saved.includes('track:a1-t0'));assert(label('창문 너머 관심 목록에서 빼기'));
+ // 플레이리스트 담기: 모달을 바꾸지 않고 버튼 옆 작은 창(popover)이 뜬다
+ const pop=()=>w.document.querySelector('.playlist-popover');
+ label('창문 너머 플레이리스트에 담기').click();await wait();assert(pop(),'popover opens');assert.equal(w.document.querySelector('.modal h2').textContent,'Blue Hour','album detail stays open');
+ assert(pop().closest('.modal'),'popover lives inside the modal for focus order');
+ label('창문 너머 플레이리스트에 담기').click();await wait();assert(!pop(),'same button toggles it closed');
+ label('창문 너머 플레이리스트에 담기').click();await wait();
+ [...pop().querySelectorAll('button')].find(b=>b.textContent.includes('새 플레이리스트'))?.click();await wait();
+ input(pop().querySelector('#popover-new'),'새 목록');await wait();[...pop().querySelectorAll('button')].find(b=>b.textContent==='만들기').click();await wait();
+ assert(!pop(),'closes after creating');assert.deepEqual(data().playlists.find(p=>p.name==='새 목록').trackIds,['a1-t0']);assert.equal(w.document.querySelector('.modal h2').textContent,'Blue Hour');
+ label('푸른 시간 플레이리스트에 담기').click();await wait();[...pop().querySelectorAll('.popover-row')].find(b=>b.textContent.includes('새 목록')).click();await wait();
+ assert.deepEqual(data().playlists.find(p=>p.name==='새 목록').trackIds,['a1-t0','a1-t1']);
+ label('창문 너머 플레이리스트에 담기').click();await wait();assert([...pop().querySelectorAll('.popover-row')].find(b=>b.textContent.includes('새 목록')).disabled,'already added');
+ pop().dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await wait();assert(!pop(),'Esc closes popover');assert(w.document.querySelector('.modal'),'Esc on popover keeps the modal');
+ label('창문 너머 플레이리스트에 담기').click();await wait();w.document.querySelector('.modal h2').dispatchEvent(new w.Event('pointerdown',{bubbles:true}));await wait();assert(!pop(),'outside click closes');
+ await close();
+ // 감상 달력: 리뷰한 날에 앨범 아트, 오늘은 동그라미
+ await click('기록03');await click('평가·감상 기록');const cal=w.document.querySelector('.review-calendar');assert(cal,'calendar missing');
+ const today=cal.querySelector('.calendar-day.today');assert(today&&today.textContent===String(new Date().getDate()),'today circled');
+ assert(today.closest('.calendar-cell').querySelector('img'),'today has album art from sample review');
+ const thisMonth=data().logs.filter(l=>{const d=new Date(l.date),n=new Date();return d.getMonth()===n.getMonth()&&d.getFullYear()===n.getFullYear();});
+ assert.equal(cal.querySelectorAll('.calendar-cell.has-review').length,new Set(thisMonth.map(l=>new Date(l.date).getDate())).size);
+ // 감상 리뷰 패널: 기본은 무작위 몇 개, 날짜를 누르면 그날 리뷰, 검색하면 곡·앨범으로 찾기
+ {const items=()=>[...w.document.querySelectorAll('.diary-item')],logs=data().logs,a1Logs=logs.filter(l=>l.albumId==='a1').length;
+  assert(w.document.querySelector('.review-diary .review-calendar')&&w.document.querySelector('.review-diary .diary-panel'),'calendar and reviews side by side');
+  assert.equal(items().length,Math.min(4,logs.length),'default shows a few random reviews');
+  const cell=cal.querySelector('.calendar-cell.has-review');const day=Number(cell.querySelector('.calendar-day').textContent);cell.click();await wait();
+  const n=new Date(),onDay=logs.filter(l=>{const d=new Date(l.date);return d.getFullYear()===n.getFullYear()&&d.getMonth()===n.getMonth()&&d.getDate()===day;});
+  assert.equal(items().length,onDay.length,'clicking a date lists that day');assert(w.document.querySelector('.calendar-cell.selected'));assert(w.document.querySelector('.modal')===null,'date click does not open album');
+  await click('날짜 선택 해제');input(w.document.querySelector('.diary-search'),'푸른 시간');await wait();
+  assert.equal(items().length,a1Logs,'search by track title finds album reviews');assert(items().every(i=>i.textContent.includes('Blue Hour')));
+  input(w.document.querySelector('.diary-search'),'없는검색어zz');await wait();assert.equal(items().length,0);assert(w.document.querySelector('.diary-empty'));
+  input(w.document.querySelector('.diary-search'),'');await wait();}
+ // 나중에 들을 음악: 곡도 담을 수 있고, 기록 탭에 따로 보이며, 앨범에 별점을 남기면 빠진다
+ await click('검색04');await click('Blue Hour');w.document.querySelector('.modal button[aria-label="푸른 시간 나중에 들어볼래요"]').click();await wait();
+ assert(data().later.includes('track:a1-t1'));await click('나중에 들어볼래요');assert(data().later.includes('album:a1'));await close();
+ await click('기록03');[...w.document.querySelectorAll('[role=tab]')].find(b=>b.textContent.startsWith('나중에 들을 음악')).click();await wait();
+ assert(w.document.querySelector('#root').textContent.includes('푸른 시간'),'later tab lists the track');
+ const laterCount=data().later.length;await click('★ 들어봤어요 · 별점 남기기');await rate(4);await click('별점 저장');
+ assert.equal(data().later.length,laterCount,'rating keeps the album in listen-later');assert(data().later.includes('album:a1'));{const heard=w.document.querySelector('.heard-section');assert(heard,'heard section appears');assert(heard.textContent.includes('Blue Hour'),'rated album moves to heard list');assert(heard.textContent.includes('★ 4.0'));const panels=[...w.document.querySelectorAll('#root .saved-heading')].map(h=>h.textContent);assert(panels.indexOf('곡')<panels.findIndex(t=>t.startsWith('이 음악들은 들어 봤어요')),'heard list sits below tracks');}[...w.document.querySelectorAll('.heard-section button')].find(b=>b.textContent==='목록에서 빼기').click();await wait();assert(!data().later.includes('album:a1'));assert(!w.document.querySelector('.heard-section'));
+ assert.equal(errors.length,0,errors.join('\n'));console.log('PASS production: onboarding; independent star edits; append-only dated reviews; history preservation; search; saves; recommendations; dismiss/restore; external CSV import; unmatched preservation; context keywords; reset confirmation; rating deletion; track heart; playlist popover; review calendar; review diary date/search; listen-later list; heard list.');dom.window.close();
 })().catch(e=>{console.error(e);dom.window.close();process.exitCode=1;});

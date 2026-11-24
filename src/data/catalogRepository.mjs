@@ -45,6 +45,14 @@ export function searchCatalog(query='',genre='전체'){
   artists:ARTISTS.filter(ar=>(genre==='전체'||ar.genres.includes(genre))&&norm(ar.name).includes(q)),
  };
 }
+// 오디오 특성(가중 유클리드 거리)이 가까운 앨범. 같은 장르·같은 아티스트면 조금 더 가깝게 본다.
+export function similarAlbums(album,count=3,exclude=new Set()){
+ const defs=featureDefinitions.filter(d=>d.enabled&&d.weight>0);
+ const distance=b=>{let sum=0,weight=0;for(const d of defs){const x=album.features[d.id],y=b.features[d.id];if(x==null||y==null)continue;sum+=d.weight*(x-y)**2;weight+=d.weight;}return weight?Math.sqrt(sum/weight):1;};
+ return ALBUMS.filter(b=>b.id!==album.id&&!exclude.has(b.id))
+  .map(b=>({b,score:distance(b)-(b.genre===album.genre?0.08:0)-(b.artistIds.some(id=>album.artistIds.includes(id))?0.04:0)}))
+  .sort((x,y)=>x.score-y.score).slice(0,count).map(x=>x.b);
+}
 export function featureSearch(target){
  const keys=featureDefinitions.filter(d=>d.enabled&&target[d.id]!=null&&target[d.id]!=='').map(d=>d.id);
  return ALBUMS.map(album=>{let sum=0,weight=0;const matched=[];for(const id of keys){const v=album.features[id];if(v==null)continue;const w=featureDefinitions.find(d=>d.id===id).weight;if(w<=0)continue;sum+=w*Math.abs(v-Number(target[id]));weight+=w;matched.push(id);}return {album,score:weight?1-sum/weight:null,matched};}).filter(r=>r.score!=null).sort((a,b)=>b.score-a.score);
