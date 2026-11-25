@@ -6,7 +6,7 @@ import './updates.css';
 import PlaylistImport from './PlaylistImport.jsx';
 import {uid,appendReview} from './domain.mjs';
 
-import {ALBUMS,BYID,TRACKS,TRACKBYID,GENRES,initializeCatalog,ARTISTS,ARTISTBYID,TAGS,CONTEXTS,tagLabel,primaryArtistId,similarAlbums,recommendIndex,searchResults,SEARCH_LIMIT,artistOverview} from './data/catalogRepository.mjs';
+import {ALBUMS,BYID,TRACKS,TRACKBYID,GENRES,initializeCatalog,ARTISTS,ARTISTBYID,TAGS,CONTEXTS,tagLabel,primaryArtistId,similarAlbums,recommendIndex,searchResults,artistOverview} from './data/catalogRepository.mjs';
 import {loadUserData as load,saveUserData,exportUserData,resetUserData,BASE,visibleUserData} from './data/userRepository.mjs';
 import FeatureSearch from './FeatureSearch.jsx';
 import {version} from '../package.json';
@@ -143,11 +143,11 @@ function App(){
    {(()=>{const n=Object.values(featureTarget).filter(v=>v!=null&&v!=='').length;return <button className={`feature-toggle ${n?'active':''}`} aria-expanded={showFeatures} aria-controls="feature-filter" onClick={()=>setShowFeatures(v=>!v)}><Icon name="settings" size={16}/>곡 특성으로 찾기{n>0&&<span className="feature-count">{n}개 적용 중</span>}<span className="feature-toggle-state">{showFeatures?'접기 ▲':'펼치기 ▼'}</span></button>;})()}
    {showFeatures&&<div id="feature-filter"><FeatureSearch target={featureTarget} setTarget={setFeatureTarget}/></div>}
    {(()=>{const r=searchResults({query,genre:searchGenre,target:featureTarget});const want=k=>searchType==='all'||searchType===k;
-    const count=(want('album')?r.total.albums:0)+(want('track')?r.total.tracks:0)+(want('artist')?r.total.artists:0);const more=n=>n>SEARCH_LIMIT?` (상위 ${SEARCH_LIMIT}개 표시)`:'';
+    const count=(want('album')?r.total.albums:0)+(want('track')?r.total.tracks:0)+(want('artist')?r.total.artists:0);
     return count?<>{r.byFeatures?<p className="section-note search-order-note">켠 곡 특성에 가까운 순서예요. 내 별점·관심 기록은 반영하지 않아요.</p>:<p className="section-note search-order-note">많은 사람이 들은 음악부터, 장르를 섞어 보여 드려요.</p>}
-     {want('album')&&r.albums.length>0&&<section className="section"><SectionTitle title={`앨범 · ${r.total.albums}${more(r.total.albums)}`}/><div className="album-grid">{r.albums.map(({item:a})=><AlbumCard key={a.id} album={a}/>)}</div></section>}
-     {want('track')&&r.tracks.length>0&&<section className="section"><SectionTitle title={`곡 · ${r.total.tracks}${more(r.total.tracks)}`}/><div className="list-panel">{r.tracks.map(({item:t})=><TrackRow key={t.id} t={t}/>)}</div></section>}
-     {want('artist')&&r.artists.length>0&&<section className="section"><SectionTitle title={`아티스트 · ${r.total.artists}${more(r.total.artists)}`}/><div className="list-panel">{r.artists.map(({item:artist})=><ArtistRow key={artist.id} artist={artist}/>)}</div></section>}</>
+     {want('album')&&r.albums.length>0&&<section className="section"><SectionTitle title="앨범"/><div className="album-grid">{r.albums.map(({item:a})=><AlbumCard key={a.id} album={a}/>)}</div></section>}
+     {want('track')&&r.tracks.length>0&&<section className="section"><SectionTitle title="곡"/><div className="list-panel">{r.tracks.map(({item:t})=><TrackRow key={t.id} t={t}/>)}</div></section>}
+     {want('artist')&&r.artists.length>0&&<section className="section"><SectionTitle title="아티스트"/><div className="list-panel">{r.artists.map(({item:artist})=><ArtistRow key={artist.id} artist={artist}/>)}</div></section>}</>
      :<Empty title="검색 결과가 없어요" text="앨범·곡·아티스트 이름이나 장르로 찾아보세요. 곡 특성을 켰다면 조건을 줄여 보세요." button="검색 초기화" action={()=>{setQuery('');setSearchGenre('전체');setSearchType('all');setFeatureTarget({});}}/>;})()}
   </>}
   {page==='settings'&&<>

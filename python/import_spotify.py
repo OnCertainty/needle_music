@@ -32,6 +32,13 @@ GENRE_LABELS = {
     'punk': '펑크 록', 'punk-rock': '펑크 록', 'mpb': 'MPB', 'ska': '스카', 'j-rock': 'J-록', 'rockabilly': '로커빌리', 'guitar': '기타 연주',
     'sad': '새드', 'british': '브리티시', 'blues': '블루스', 'country': '컨트리', 'house': '하우스', 'edm': 'EDM',
     'instrumental': '연주곡',  # 스타일 결측 보완 규칙 2로만 붙는 장르
+    # 앨범 확장(계열 균형)으로 들어오는 장르
+    'power-pop': '파워 팝', 'hard-rock': '하드 록', 'rock-n-roll': '로큰롤', 'emo': '이모', 'psych-rock': '사이키델릭 록',
+    'heavy-metal': '헤비메탈', 'metal': '메탈', 'punk-rock': '펑크 록', 'gospel': '가스펠', 'bluegrass': '블루그래스',
+    'honky-tonk': '홍키통크', 'deep-house': '딥 하우스', 'chicago-house': '시카고 하우스', 'detroit-techno': '디트로이트 테크노',
+    'techno': '테크노', 'idm': 'IDM', 'electro': '일렉트로', 'breakbeat': '브레이크비트', 'drum-and-bass': '드럼 앤 베이스',
+    'dubstep': '덥스텝', 'j-idol': 'J-아이돌', 'cantopop': '칸토팝', 'mandopop': '만도팝', 'pop-film': '영화 음악(팝)',
+    'disco': '디스코', 'new-age': '뉴에이지', 'classical': '클래식', 'metalcore': '메탈코어', 'pagode': '파고지',
 }
 # 편성(악기) 라벨: 스타일이 아니므로 스타일 라벨이 하나라도 있으면 대표 장르가 되지 않는다.
 INSTRUMENTATION = {'acoustic', 'piano', 'guitar'}
@@ -53,7 +60,18 @@ GENRE_FAMILY = {
     'hip-hop': '힙합',
     'jazz': '재즈', 'blues': '재즈',
     'instrumental': '연주곡',
+    # 앨범 확장으로 들어오는 장르
+    'power-pop': '록', 'hard-rock': '록', 'rock-n-roll': '록', 'emo': '록', 'psych-rock': '록', 'heavy-metal': '록', 'metal': '록',
+    'gospel': '알앤비', 'bluegrass': '포크', 'honky-tonk': '포크',
+    'deep-house': '전자', 'chicago-house': '전자', 'detroit-techno': '전자', 'techno': '전자', 'idm': '전자', 'electro': '전자',
+    'breakbeat': '전자', 'drum-and-bass': '전자', 'dubstep': '전자',
+    'j-idol': '팝', 'cantopop': '팝', 'mandopop': '팝', 'pop-film': '팝', 'disco': '팝',
+    'new-age': '연주곡', 'classical': '연주곡', 'metalcore': '록', 'pagode': '팝',
 }
+# 앨범 확장: 기존 선정(핵심 장르 20개, 3곡 이상)은 그대로 두고, 계열이 있는 장르의 앨범을
+# '가장 적은 계열부터 채우기'(water-filling)로 TARGET_ALBUMS 개까지 추가한다. 계열 안에서는 인기도 순.
+TARGET_ALBUMS = 1000
+SPARSE_FAMILIES = {'힙합', '재즈'}  # 후보가 적은 계열은 수록곡 2곡 앨범도 허용
 # 지역: 데이터셋 라벨 중 지역·언어를 뜻하는 것 (앨범 곡들에서 가장 많이 나온 값 하나)
 REGION_LABELS = {'k-pop': 'K', 'j-pop': 'J', 'j-rock': 'J', 'anime': 'J', 'indian': 'IN', 'pop-film': 'IN',
                  'swedish': 'SE', 'french': 'FR', 'german': 'DE', 'spanish': 'ES', 'turkish': 'TR',
@@ -119,13 +137,46 @@ def clean(raw):
     return df, unique, genres, removed_tempo
 
 
+def expansion_keys(unique, base_keys, target=TARGET_ALBUMS):
+    """계열 균형 확장. base_keys: 이미 선정된 (앨범명, 아티스트) 집합. 반환: 추가할 키 목록 (결정적)."""
+    fam_rows = unique[unique.track_genre.map(lambda g: g in GENRE_FAMILY)]
+    grp = fam_rows.groupby(['album_name', 'artists'])
+    albums = grp.agg(n=('track_id', 'size'), pop=('popularity', 'max'),
+                     genre=('track_genre', lambda x: x.value_counts().sort_index().idxmax()))
+    albums['family'] = albums.genre.map(GENRE_FAMILY)
+    albums['base'] = [k in base_keys for k in albums.index]
+    ok = (albums.n >= MIN_ALBUM_TRACKS) | ((albums.n >= 2) & albums.family.isin(SPARSE_FAMILIES))
+    pool = albums[ok & ~albums.base].sort_values(['pop', 'n'], ascending=False, kind='stable')
+    have = albums[albums.base].family.value_counts().to_dict()
+    slots = target - len(base_keys)
+    if slots <= 0:
+        return []
+    queues = {f: list(g.index) for f, g in pool.groupby('family', sort=True)}
+    counts = {f: have.get(f, 0) for f in set(queues) | set(have)}
+    added = []
+    while len(added) < slots and any(queues.values()):
+        # 지금 가장 적은 계열(동률이면 이름순)에서 인기도가 가장 높은 앨범 하나
+        f = min((f for f, q in queues.items() if q), key=lambda f: (counts[f], f))
+        added.append(queues[f].pop(0)); counts[f] += 1
+    return added
+
+
 def select(unique):
     core = unique[unique.track_genre.isin(CORE_GENRES)]
     sizes = core.groupby(['album_name', 'artists']).track_id.transform('size')
     chosen = core[sizes >= MIN_ALBUM_TRACKS]
     selected_keys = chosen[['album_name', 'artists']].drop_duplicates()
+    base = set(map(tuple, selected_keys.to_numpy()))
     album_key = lambda df: df.album_name.map(key) + '\x1f' + df.artists.map(lambda a: key(split_artists(a)[0]))
-    wanted = set(album_key(selected_keys))
+    # 아티스트 표기만 다른 키는 한 앨범으로 합쳐지므로, 합친 뒤 앨범 수가 TARGET_ALBUMS 에 닿도록 맞춘다
+    target, base_df = TARGET_ALBUMS, selected_keys
+    for _ in range(5):
+        extra = expansion_keys(unique, base, target)
+        selected_keys = pd.concat([base_df, pd.DataFrame(extra, columns=['album_name', 'artists'])], ignore_index=True)
+        wanted = set(album_key(selected_keys))
+        if len(wanted) >= TARGET_ALBUMS or not extra:
+            break
+        target += TARGET_ALBUMS - len(wanted)
     tracks = unique[album_key(unique).isin(wanted)].copy()
     tracks['album_key'] = album_key(tracks)
     # 같은 앨범 안의 같은 곡명(다른 ID, 피처링 표기 차이 등)은 인기도 높은 1곡만

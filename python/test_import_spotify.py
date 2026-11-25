@@ -179,6 +179,22 @@ class PopularityAndFacetTests(unittest.TestCase):
         self.assertIsNone(excitement(None, {'energy': 1.0}))
 
 
+class ExpansionTests(unittest.TestCase):
+    def test_water_filling_fills_smallest_family_first(self):
+        from import_spotify import expansion_keys
+        rows = []
+        def album(name, genre, n, pop):
+            rows.extend({'album_name': name, 'artists': 'A-' + name, 'track_genre': genre, 'popularity': pop - i, 'track_id': f'{name}{i}'} for i in range(n))
+        album('base-rock', 'rock', 3, 50); album('base-rock2', 'rock', 3, 50)
+        album('jazz1', 'jazz', 3, 10); album('jazz2', 'jazz', 2, 90)   # 재즈는 2곡도 허용
+        album('rock1', 'rock', 3, 99); album('pop1', 'pop', 3, 80); album('pop2', 'pop', 1, 99)  # 1곡 앨범은 제외
+        unique = pd.DataFrame(rows)
+        base = {('base-rock', 'A-base-rock'), ('base-rock2', 'A-base-rock2')}
+        added = expansion_keys(unique, base, target=5)
+        self.assertEqual(added, [('jazz2', 'A-jazz2'), ('pop1', 'A-pop1'), ('jazz1', 'A-jazz1')])
+        self.assertEqual(expansion_keys(unique, base, target=2), [])
+
+
 class ContextTests(unittest.TestCase):
     def test_real_contexts_have_effects_and_descriptions(self):
         from catalog import load_tags

@@ -37,7 +37,8 @@ assert(repo.TRACKS.filter(t=>t.features.energy!=null).length>=2000,'dataset trac
  assert(o.albums.length>=3&&o.tracks.length>=3);const credited=o.albums.filter(a=>a.artistIds.includes(ar.id));
  assert(credited.every((a,i,l)=>i===0||(l[i-1].popularity??-1)>=(a.popularity??-1)),'albums by popularity');
  const cnt={};for(const t of o.tracks)cnt[t.albumId]=(cnt[t.albumId]||0)+1;assert(Object.values(cnt).every(n=>n<=2));
- assert(o.tracks.every(t=>t.artistIds.includes(ar.id)));assert(repo.TRACKS.filter(t=>t.popularity!=null).length>=2000,'track popularity exported');}{// 실제 카탈로그: 비슷한 앨범 3장이 같은 계열인 비율이 소리만 볼 때보다 높아야 한다 (장르 가중치가 작동)
+ assert(o.tracks.every(t=>t.artistIds.includes(ar.id)||repo.BYID[t.albumId].artistIds.includes(ar.id)));
+ const va=repo.ARTISTS.find(a=>a.name==='Various Artists');if(va)assert(repo.artistOverview(va.id).tracks.length>=3,'compilation artist page lists compilation tracks');assert(repo.TRACKS.filter(t=>t.popularity!=null).length>=2000,'track popularity exported');}{// 실제 카탈로그: 비슷한 앨범 3장이 같은 계열인 비율이 소리만 볼 때보다 높아야 한다 (장르 가중치가 작동)
  const withFam=repo.ALBUMS.filter(a=>a.genreFamily);const share=withFam.reduce((s,a)=>s+repo.similarAlbums(a,3).filter(b=>b.genreFamily===a.genreFamily).length/3,0)/withFam.length;
  assert(share>=0.6,`same-family share among similar albums ${share.toFixed(2)}`);
  const k=repo.ALBUMS.find(a=>a.region==='K');assert(repo.similarAlbums(k,3).some(b=>b.region==='K'),'a K-pop album finds another K-pop album');}assert(repo.ALBUMS.every(a=>a.features.energy!=null),'every album has aggregated features');
