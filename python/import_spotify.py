@@ -63,6 +63,10 @@ INSTRUMENTATION_LABELS = {'piano': '피아노', 'guitar': '기타', 'acoustic': 
 EXCITE_POSITIVE = ['party', 'dance', 'happy', 'edm']
 EXCITE_NEGATIVE = ['sleep', 'sad', 'study', 'chill']
 MIN_EXCITE_CLASS = 50
+# 장소용 상황 점수: 데이터셋 상황 라벨 하나 vs 다른 라벨들 (로지스틱 회귀, 신남 점수와 같은 방식)
+SITUATION_NEGATIVE_POOL = ['party', 'dance', 'edm', 'pop', 'rock', 'hip-hop', 'sad', 'romance', 'sleep', 'study', 'chill', 'happy']
+# 'happy' 라벨은 해피 하드코어(Scooter 등 고에너지 댄스)라 '기분 좋음'으로 쓰지 않는다 → 산책길은 밝기(valence) 특성 사용
+SITUATIONS = {'focus': ['study'], 'chill': ['chill']}
 # 상황성 장르 -> 앨범 태그 (tags.json 의 id)
 SITUATIONAL = {
     'study': 'focus', 'chill': 'chill', 'sleep': 'sleep', 'sad': 'sad', 'happy': 'happy', 'party': 'party', 'romance': 'romance',
@@ -152,10 +156,12 @@ def album_popularity(values):
     return int(max(values)) if values else ''
 
 
-def fit_excitement(df, tempo_bounds, loud_bounds, l2=1.0, iterations=50):
-    """신나는 곡(EXCITE_POSITIVE) vs 아닌 곡(EXCITE_NEGATIVE) 로지스틱 회귀 (뉴턴법, L2). 양쪽에 다 있는 곡은 제외."""
-    rows = df[df.track_genre.isin(EXCITE_POSITIVE + EXCITE_NEGATIVE)]
-    label = rows.groupby('track_id').track_genre.agg(lambda g: frozenset(x in EXCITE_POSITIVE for x in g))
+def fit_excitement(df, tempo_bounds, loud_bounds, l2=1.0, iterations=50, positive=None, negative=None):
+    """positive 라벨 곡 vs negative 라벨 곡 로지스틱 회귀 (뉴턴법, L2). 양쪽에 다 있는 곡은 제외.
+    기본값은 신나는 곡(EXCITE_POSITIVE) vs 아닌 곡(EXCITE_NEGATIVE)."""
+    positive, negative = positive or EXCITE_POSITIVE, negative or EXCITE_NEGATIVE
+    rows = df[df.track_genre.isin(positive + negative)]
+    label = rows.groupby('track_id').track_genre.agg(lambda g: frozenset(x in positive for x in g))
     label = label[label.map(len) == 1].map(lambda v: int(next(iter(v))))
     rows = rows.drop_duplicates('track_id').set_index('track_id').loc[label.index].reset_index()
     X = feature_frame(rows, tempo_bounds, loud_bounds)[FEATURE_COLUMNS].to_numpy(float)
@@ -179,7 +185,7 @@ def fit_excitement(df, tempo_bounds, loud_bounds, l2=1.0, iterations=50):
     return {'version': 1, 'features': FEATURE_COLUMNS, 'intercept': round(float(w[0] - (coef * mean).sum()), 6),
             'coefficients': {f: round(float(c), 6) for f, c in zip(FEATURE_COLUMNS, coef)},
             'means': {f: round(float(m), 6) for f, m in zip(FEATURE_COLUMNS, mean)},
-            'positiveLabels': EXCITE_POSITIVE, 'negativeLabels': EXCITE_NEGATIVE,
+            'positiveLabels': positive, 'negativeLabels': negative,
             'trainingTracks': int(len(y)), 'trainingAuc': round(float(auc), 4)}
 
 
@@ -268,6 +274,8 @@ def build_source(raw_path=RAW, out=ROOT / 'data/source', spotify_cache=SPOTIFY_C
     by_recco = feature_frame(recco_rows, tempo_bounds, loud_bounds) if len(recco_rows) else pd.DataFrame(columns=FEATURE_COLUMNS)
     isrc_of = lambda track_id: ((recco_raw.get(track_id) or {}).get('isrc') or '').upper()
 
+    # 곡 인기도 (데이터셋 0~100). 0 은 같은 곡 다른 판본에서 흔해 결측으로 본다
+    track_popularity = {tid: int(p) for tid, p in zip(per_track.track_id, per_track.popularity) if pd.notna(p) and p > 0}
     # 특성 조회표: 1) 같은 Spotify 곡 ID  2) 같은 (곡명, 첫 아티스트) 의 다른 판본
     by_id = feature_frame(per_track, tempo_bounds, loud_bounds)
     first_artist = unique.artists.map(lambda a: key(split_artists(a)[0]))
@@ -371,7 +379,8 @@ def build_source(raw_path=RAW, out=ROOT / 'data/source', spotify_cache=SPOTIFY_C
             used_tracks.add(t['track_id']); position += 1
             track_rows.append({'track_id': t['track_id'], 'album_id': aid, 'title': t['title'], 'position': position,
                                'duration_ms': t['duration_ms'] if t['duration_ms'] and t['duration_ms'] > 0 else '',
-                               'isrc': isrc_of(t['track_id'])})
+                               'isrc': isrc_of(t['track_id']),
+                               'popularity': track_popularity.get(t['feature_id'] or t['track_id'], '')})
             for i, ent in enumerate(dict.fromkeys(entity(*a) for a in t['artists']), 1):
                 track_artists.append({'track_id': t['track_id'], 'artist_id': artist_id[ent], 'position': i})
             if t['feature_id']:
@@ -397,13 +406,24 @@ def build_source(raw_path=RAW, out=ROOT / 'data/source', spotify_cache=SPOTIFY_C
     write_csv(out / 'albums.csv', albums, ['album_id', 'title', 'year', 'primary_genre', 'genre_family', 'region', 'instrumentation',
                                            'popularity', 'description', 'cover_url', 'spotify_id', 'source', 'license', 'verification'])
     excitement = fit_excitement(df, tempo_bounds, loud_bounds)
+    situations = {}
+    for name, positive in SITUATIONS.items():
+        model = fit_excitement(df, tempo_bounds, loud_bounds, positive=positive,
+                               negative=[g for g in SITUATION_NEGATIVE_POOL if g not in positive])
+        if model:
+            situations[name] = model
+    situation_file = out / 'situation_models.json'
+    if situations:
+        situation_file.write_text(json.dumps(situations, ensure_ascii=False, indent=2) + chr(10), encoding='utf8')
+    else:
+        situation_file.unlink(missing_ok=True)
     model_file = out / 'excitement_model.json'
     if excitement:
         model_file.write_text(json.dumps(excitement, ensure_ascii=False, indent=2) + chr(10), encoding='utf8')
     else:
         model_file.unlink(missing_ok=True)
     write_csv(out / 'album_artists.csv', album_artists, ['album_id', 'artist_id', 'position'])
-    write_csv(out / 'tracks.csv', track_rows, ['track_id', 'album_id', 'title', 'position', 'duration_ms', 'isrc'])
+    write_csv(out / 'tracks.csv', track_rows, ['track_id', 'album_id', 'title', 'position', 'duration_ms', 'isrc', 'popularity'])
     write_csv(out / 'track_artists.csv', track_artists, ['track_id', 'artist_id', 'position'])
     wide = (pd.DataFrame(feature_rows).pivot(index=['track_id', 'source'], columns='feature_id', values='value')
             .reindex(columns=FEATURE_COLUMNS).reset_index())
@@ -431,6 +451,7 @@ def build_source(raw_path=RAW, out=ROOT / 'data/source', spotify_cache=SPOTIFY_C
         'genreFills': pd.Series([rule for aid, (_, _, rule) in genre_fills.items() if aid in filled]).value_counts().to_dict(),
         'albumsWithPopularity': sum(a['popularity'] != '' for a in albums),
         'excitementModel': {k: excitement[k] for k in ('trainingTracks', 'trainingAuc')} if excitement else None,
+        'situationModels': {n: {k: m[k] for k in ('trainingTracks', 'trainingAuc')} for n, m in situations.items()},
         'albumsWithoutStyle': sum(1 for r in records if r['album_id'] in filled and not has_style(r['genre_code'])),
     }
     print(json.dumps(report, ensure_ascii=False, indent=2))

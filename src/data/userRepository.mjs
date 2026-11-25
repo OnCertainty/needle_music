@@ -1,9 +1,9 @@
 // Persistence boundary: catalog never belongs in this document.
 export const USER_KEY='needle-user-db-v3';
-export const BASE={ratings:{},logs:[],saved:[],later:[],hidden:[],playlists:[],seeds:[],place:'집',weather:'비 오는 날',onboarded:false};
+export const BASE={ratings:{},logs:[],saved:[],later:[],hidden:[],playlists:[],seeds:[],place:'집',weather:'맑은 날',onboarded:false};
 const clone=x=>JSON.parse(JSON.stringify(x));
 let current=null;
-export function emptyDatabase(){return {schemaVersion:3,user:{id:'local-user',mode:'local-demo'},preferences:{seedAlbumIds:[],onboarded:false},context:{place:'집',weather:'비 오는 날'},ratings:[],reviews:[],bookmarks:[],listenLater:[],recommendationFeedback:[],playlists:[],playlistItems:[],updatedAt:null};}
+export function emptyDatabase(){return {schemaVersion:3,user:{id:'local-user',mode:'local-demo'},preferences:{seedAlbumIds:[],onboarded:false},context:{place:'집',weather:'맑은 날'},ratings:[],reviews:[],bookmarks:[],listenLater:[],recommendationFeedback:[],playlists:[],playlistItems:[],updatedAt:null};}
 function validate(db){
  if(db?.schemaVersion!==3||db?.user?.id!=='local-user')throw new Error('지원하지 않는 사용자 데이터 형식');
  for(const k of ['ratings','reviews','bookmarks','recommendationFeedback','playlists','playlistItems'])if(!Array.isArray(db[k]))throw new Error('개인 기록 배열 오류: '+k);

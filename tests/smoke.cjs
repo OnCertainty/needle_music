@@ -91,6 +91,29 @@ async function close(){w.document.querySelector('button[aria-label="닫기"]').c
   const first=w.document.querySelector('.album-card .cover-button').getAttribute('aria-label');assert(first.startsWith('Heatwave'),'highest-energy album first: '+first);
   await includes('곡 특성으로 찾기');assert(!w.document.querySelector('#feature-filter'),'option folds again');assert(text().includes('켠 곡 특성에 가까운 순서'),'filter stays applied while folded');
   await includes('곡 특성으로 찾기');await click('모두 끄기');assert(text().includes('많은 사람이 들은 음악부터'));}
+ // 장소·날씨: 탐색에서 켜고 끄기, 요약 줄에 표시
+ {await click('탐색02');const chip=label=>buttons().find(b=>b.classList.contains('chip')&&b.textContent.trim()===label);
+  assert(chip('작업 공간')&&chip('맑은 날'),'place and weather chips in explore');assert.equal(chip('작업 공간').getAttribute('aria-pressed'),'false');
+  chip('작업 공간').click();await wait();assert.equal(chip('작업 공간').getAttribute('aria-pressed'),'true');
+  await includes('이 방향으로 찾기');assert([...w.document.querySelectorAll('.section-note')].some(p=>p.textContent.includes('작업 공간')),'summary shows place');
+  chip('작업 공간').click();await wait();assert.equal(chip('작업 공간').getAttribute('aria-pressed'),'false','toggle off');
+  const row=w.document.querySelector('.moment-row');assert(row&&row.textContent.startsWith('지금 이 순간'),'one 지금 이 순간 row');assert.equal(w.document.querySelectorAll('.filter-panel .tags-row').length,1,'place and weather in one row');
+  assert(!chip('느긋하게')&&!chip('울적한 날'),'old moment tags removed');
+  chip('작업 공간').click();await wait();chip('카페').click();await wait();assert.equal(chip('카페').getAttribute('aria-pressed'),'true');assert.equal(chip('작업 공간').getAttribute('aria-pressed'),'false','one place at a time');
+  chip('비 오는 날').click();await wait();chip('맑은 날').click();await wait();assert.equal(chip('비 오는 날').getAttribute('aria-pressed'),'false','one weather at a time');assert.equal(chip('카페').getAttribute('aria-pressed'),'true','weather does not turn off place');
+  assert(!w.document.querySelector('.context-notes'),'no explanation box under the keywords');
+  chip('카페').click();chip('맑은 날').click();await wait();}
+ // 곡을 누르면 그 곡의 앨범, 아티스트를 누르면 아티스트 페이지
+ {await click('검색04');const q=w.document.querySelector('input[aria-label="앨범 곡 아티스트 검색"]');input(q,'푸른 시간');await wait();
+  w.document.querySelector('button[aria-label="푸른 시간 — Blue Hour 앨범 열기"]').click();await wait();
+  assert(w.document.querySelector('.modal h2').textContent==='Blue Hour','track opens its album');
+  w.document.querySelector('.modal .artist-link').click();await wait();
+  const modal=()=>w.document.querySelector('.modal');assert(modal().textContent.includes('ARTIST')&&modal().querySelector('h2').textContent==='서늘','album artist link opens artist page');
+  assert(modal().textContent.includes('대표 앨범')&&modal().textContent.includes('대표 곡'));assert(modal().querySelectorAll('.artist-album').length>=1&&modal().querySelectorAll('.list-row').length>=1);
+  modal().querySelector('.artist-album').click();await wait();assert.equal(modal().querySelector('h2').textContent,'Blue Hour','artist page album opens album');await close();
+  input(q,'서늘');await wait();w.document.querySelector('button[aria-label="서늘 아티스트 페이지 열기"]').click();await wait();assert.equal(modal().querySelector('h2').textContent,'서늘','artist row opens artist page');
+  modal().querySelector('.list-row .row-link').click();await wait();assert.equal(modal().querySelector('h2').textContent,'Blue Hour','artist page track opens album');await close();
+  await click('탐색02');const tr=w.document.querySelector('.list-row .row-link[aria-label$="앨범 열기"]');assert(tr,'explore one-track rows are links');tr.click();await wait();assert(modal().querySelector('.detail-top'),'explore track opens album');await close();}
  {const t=w.document.body.textContent;assert(t.includes('VERSION 1.0'),'version label');assert(!/PROTOTYPE|프로토타입/.test(t),'no prototype wording');}
- assert.equal(errors.length,0,errors.join('\n'));console.log('PASS production: onboarding; independent star edits; append-only dated reviews; history preservation; search; saves; recommendations; dismiss/restore; external CSV import; unmatched preservation; context keywords; reset confirmation; rating deletion; track heart; playlist popover; review calendar; review diary date/search; listen-later list; heard list; slider names; search album/track/artist; folded feature search; version 1.0 label.');dom.window.close();
+ assert.equal(errors.length,0,errors.join('\n'));console.log('PASS production: onboarding; independent star edits; append-only dated reviews; history preservation; search; saves; recommendations; dismiss/restore; external CSV import; unmatched preservation; context keywords; reset confirmation; rating deletion; track heart; playlist popover; review calendar; review diary date/search; listen-later list; heard list; slider names; search album/track/artist; folded feature search; version 1.0 label; place/weather toggles; track→album and artist pages.');dom.window.close();
 })().catch(e=>{console.error(e);dom.window.close();process.exitCode=1;});

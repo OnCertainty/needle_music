@@ -21,14 +21,14 @@ COLUMNS = {
     'albums': ['album_id', 'title', 'year', 'primary_genre', 'genre_family', 'region', 'instrumentation', 'popularity',
                'description', 'cover_url', 'spotify_id', 'source', 'license', 'verification'],
     'album_artists': ['album_id', 'artist_id', 'position'],  # 피처링은 track_artists 에만
-    'tracks': ['track_id', 'album_id', 'title', 'position', 'duration_ms', 'isrc'],  # Spotify 곡은 track_id = Spotify 곡 ID
+    'tracks': ['track_id', 'album_id', 'title', 'position', 'duration_ms', 'isrc', 'popularity'],  # Spotify 곡은 track_id = Spotify 곡 ID
     'track_artists': ['track_id', 'artist_id', 'position'],
     'album_tags': ['album_id', 'tag_id', 'source'],
     'album_style': ['album_id', 'color', 'color2', 'shape'],
 }
 OPTIONAL = {'album_style', 'track_artists'}
 # 없어도 되는 열 (예전 원본 호환): 빈칸으로 채운다
-OPTIONAL_COLUMNS = {'albums': ['genre_family', 'region', 'instrumentation', 'popularity']}
+OPTIONAL_COLUMNS = {'albums': ['genre_family', 'region', 'instrumentation', 'popularity'], 'tracks': ['popularity']}
 FAMILIES = ['팝', '전자', '포크', '록', '알앤비', '힙합', '재즈', '연주곡']  # 없으면: 표시 색 자동 생성 / 곡 아티스트 = 앨범 아티스트
 
 
@@ -192,6 +192,8 @@ def load(source=ROOT / 'data/source'):
     tracks['position'] = positive_int(tracks, 'position', 'tracks')
     if tracks.duplicated(['album_id', 'position']).any():
         fail('tracks: 같은 앨범 안에서 position 중복')
+    if not tracks.popularity.map(lambda v: v == '' or (v.isdigit() and 0 <= int(v) <= 100)).all():
+        fail('tracks.popularity: 0~100 정수 또는 빈칸')
     if not tracks.duration_ms.map(lambda v: v == '' or (v.isdigit() and int(v) > 0)).all():
         fail('tracks.duration_ms: 양의 정수 또는 빈칸')
 
@@ -229,11 +231,22 @@ def load(source=ROOT / 'data/source'):
     if not style['shape'].isin(SHAPES).all():
         fail(f'album_style.shape: {SHAPES} 중 하나여야 합니다')
 
+    situation_path = source / 'situation_models.json'
+    situations = json.loads(situation_path.read_text(encoding='utf8')) if situation_path.exists() else {}
+    for name, m in situations.items():
+        if set(m['coefficients']) - set(feature_ids):
+            fail(f'situation_models.json: {name} 가 특성 정의에 없는 특성을 씁니다')
     model_path = source / 'excitement_model.json'
     model = json.loads(model_path.read_text(encoding='utf8')) if model_path.exists() else None
     if model and set(model['coefficients']) - set(feature_ids):
         fail('excitement_model.json: 특성 정의에 없는 특성을 씁니다')
-    return {**t, 'definitions': defs, 'tags': vocab, 'excitement': model}
+    known = {'excitement'} | set(situations) | set(feature_ids)  # 상황 모델 점수 또는 곡 특성
+    for kind in ('places', 'weather'):
+        for e in vocab['contexts'][kind]:
+            eff = e.get('effect')
+            if eff and (eff.get('score') not in known or eff.get('direction') not in (1, -1)):
+                fail(f"tags.json: contexts.{kind} '{e['label']}' 의 effect 는 score {sorted(known)} 와 direction 1/-1")
+    return {**t, 'definitions': defs, 'tags': vocab, 'excitement': model, 'situations': situations}
 
 
 def aggregate(data):
@@ -300,6 +313,7 @@ def to_payload(data, ids, track_matrix, album_matrix, support):
             'genreFamily': row.genre_family or None, 'region': row.region or None, 'instrumentation': row.instrumentation or None,
             'popularity': int(row.popularity) if row.popularity else None,
             'excitement': excitement(data.get('excitement'), features),
+            'situations': {name: excitement(m, features) for name, m in (data.get('situations') or {}).items()},
             'description': row.description, 'coverUrl': row.cover_url or None, 'artistIds': album_artists[aid], 'tagIds': album_tags.get(aid, []),
             'externalIds': external_ids(row, ('spotify_id',)),
             'provenance': {'source': row.source, 'license': row.license, 'verification': row.verification},
@@ -314,6 +328,7 @@ def to_payload(data, ids, track_matrix, album_matrix, support):
             'id': row.track_id, 'albumId': row.album_id, 'title': row.title, 'position': int(row.position),
             'artistIds': track_artists[row.track_id],
             'durationMs': int(row.duration_ms) if row.duration_ms else None,
+            'popularity': int(row.popularity) if row.popularity else None,
             'externalIds': external_ids(row, ('isrc',)),
             'features': {k: nullable(track_matrix.at[row.track_id, k]) for k in ids},
             'featureSource': feature_source.get(row.track_id),
@@ -349,7 +364,7 @@ CREATE TABLE albums(album_id TEXT PRIMARY KEY, title TEXT NOT NULL, year INTEGER
 CREATE TABLE album_artists(album_id TEXT REFERENCES albums, artist_id TEXT REFERENCES artists, position INTEGER,
   PRIMARY KEY(album_id, artist_id));
 CREATE TABLE tracks(track_id TEXT PRIMARY KEY, album_id TEXT REFERENCES albums, title TEXT NOT NULL, position INTEGER,
-  duration_ms INTEGER, isrc TEXT, UNIQUE(album_id, position));
+  duration_ms INTEGER, isrc TEXT, popularity INTEGER CHECK(popularity BETWEEN 0 AND 100), UNIQUE(album_id, position));
 CREATE TABLE track_artists(track_id TEXT REFERENCES tracks, artist_id TEXT REFERENCES artists, position INTEGER,
   PRIMARY KEY(track_id, artist_id));
 CREATE TABLE feature_definitions(feature_id TEXT PRIMARY KEY, label TEXT, weight REAL, enabled INTEGER, description TEXT);

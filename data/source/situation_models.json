@@ -1,0 +1,100 @@
+{
+  "focus": {
+    "version": 1,
+    "features": [
+      "energy",
+      "mood",
+      "acoustic",
+      "vocal",
+      "rhythm",
+      "tempo",
+      "loudness"
+    ],
+    "intercept": -4.327699,
+    "coefficients": {
+      "energy": -5.423413,
+      "mood": 1.146732,
+      "acoustic": 0.287123,
+      "vocal": -7.354899,
+      "rhythm": 6.354814,
+      "tempo": -0.800635,
+      "loudness": 6.685397
+    },
+    "means": {
+      "energy": 0.60448,
+      "mood": 0.445106,
+      "acoustic": 0.349547,
+      "vocal": 0.812082,
+      "rhythm": 0.593529,
+      "tempo": 0.429862,
+      "loudness": 0.729338
+    },
+    "positiveLabels": [
+      "study"
+    ],
+    "negativeLabels": [
+      "party",
+      "dance",
+      "edm",
+      "pop",
+      "rock",
+      "hip-hop",
+      "sad",
+      "romance",
+      "sleep",
+      "chill",
+      "happy"
+    ],
+    "trainingTracks": 10807,
+    "trainingAuc": 0.9765
+  },
+  "chill": {
+    "version": 1,
+    "features": [
+      "energy",
+      "mood",
+      "acoustic",
+      "vocal",
+      "rhythm",
+      "tempo",
+      "loudness"
+    ],
+    "intercept": -4.880871,
+    "coefficients": {
+      "energy": -4.003474,
+      "mood": -1.279681,
+      "acoustic": 0.565946,
+      "vocal": 0.881861,
+      "rhythm": 4.048682,
+      "tempo": 0.194009,
+      "loudness": 1.926998
+    },
+    "means": {
+      "energy": 0.611158,
+      "mood": 0.447227,
+      "acoustic": 0.341173,
+      "vocal": 0.813276,
+      "rhythm": 0.59121,
+      "tempo": 0.431214,
+      "loudness": 0.73312
+    },
+    "positiveLabels": [
+      "chill"
+    ],
+    "negativeLabels": [
+      "party",
+      "dance",
+      "edm",
+      "pop",
+      "rock",
+      "hip-hop",
+      "sad",
+      "romance",
+      "sleep",
+      "study",
+      "happy"
+    ],
+    "trainingTracks": 10529,
+    "trainingAuc": 0.7657
+  }
+}

@@ -3,7 +3,7 @@ import {buildIndex,rankAlbums,userSignals,discoveryParams,centered,albumSimilari
 
 const defs=['energy','mood','acoustic'].map(id=>({id,enabled:true,weight:1}));
 const mk=(id,artist,genre,family,f,popularity,excitement)=>({id,artistIds:[artist],genre,genreFamily:family,region:null,instrumentation:null,
- features:{energy:f[0],mood:f[1],acoustic:f[2]},popularity,excitement,tags:[]});
+ features:{energy:f[0],mood:f[1],acoustic:f[2]},popularity,excitement,situations:{focus:f[2]},tags:[]});// 테스트용 집중 점수 = 어쿠스틱 값
 const albums=[
  mk('r1','A','록','록',[.9,.5,.1],80,.9),mk('r2','B','록','록',[.85,.45,.15],40,.8),mk('r3','C','얼터너티브 록','록',[.8,.4,.2],20,.7),
  mk('r4','C','얼터너티브 록','록',[.82,.42,.18],70,.75),
@@ -46,6 +46,12 @@ assert.equal(centered(50),0);assert.equal(centered(0),-1);assert.equal(centered(
 {const ratings={r1:5,r2:4.5,p2:4,f2:1,j1:2};const ex=l=>l.slice(0,3).reduce((s,x)=>s+x.album.excitement,0)/3;
  assert(ex(rank({...empty,ratings},{energy:100}))>=ex(rank({...empty,ratings},{energy:0})));}
 
+// 장소·날씨 효과: 켜면 해당 점수 쪽으로, direction −1 이면 반대로
+{const ratings={r1:5,r2:4.5,p2:4,f2:1,j1:2};const top=l=>l.slice(0,3).reduce((s,x)=>s+x.album.situations.focus,0)/3;
+ const on=rank({...empty,ratings},{contexts:[{score:'focus',direction:1}]}),off=rank({...empty,ratings}),neg=rank({...empty,ratings},{contexts:[{score:'focus',direction:-1}]});
+ assert(top(on)>=top(off)&&top(off)>=top(neg),'focus context raises focus-heavy albums');
+ const moodOn=rank({...empty,ratings},{contexts:[{score:'mood',direction:1}]});assert(moodOn.length===off.length,'feature-based context works');
+ assert.deepEqual(rank({...empty,ratings},{contexts:[]}).map(x=>x.id),off.map(x=>x.id),'no context = no change');}
 // MMR: 같은 아티스트(C)의 두 앨범이 연달아 나오지 않는다
 {const list=rank(empty,{},[byId.r1]);const i=list.findIndex(x=>x.album.artistIds[0]==='C');assert.notEqual(list[i+1]?.album.artistIds[0],'C');}
 // 기준 앨범(source)이 있으면 그 앨범과 비슷한 것부터
@@ -53,4 +59,4 @@ assert.equal(centered(50),0);assert.equal(centered(0),-1);assert.equal(centered(
 // 유사도: 자기 자신과 1, 장르가 같으면 더 가깝다
 assert(Math.abs(albumSimilarity(index.items.get('r1'),index.items.get('r1'))-1)<1e-9);
 assert(albumSimilarity(index.items.get('r3'),index.items.get('r4'))>albumSimilarity(index.items.get('r3'),index.items.get('p2')));
-console.log('PASS recommender: slider mapping; user-mean signals and precedence; cold start popularity + genre mix; cold-start hidden gems; personal ranking after 5 ratings; hidden-gem slider; excitement slider; artist-aware MMR; anchor source; similarity.');
+console.log('PASS recommender: slider mapping; user-mean signals and precedence; cold start popularity + genre mix; cold-start hidden gems; personal ranking after 5 ratings; hidden-gem slider; excitement slider; place/weather context effects; artist-aware MMR; anchor source; similarity.');

@@ -8,7 +8,7 @@ export const FACET_WEIGHTS={style:.7,family:.5,region:.6,instrumentation:.3};
 export const REDUNDANCY_WEIGHTS={...FACET_WEIGHTS};// MMR 중복 판정은 슬라이더와 무관하게 고정
 export const SIGNAL_WEIGHTS={heart:.5,later:.05,notForMe:-.7};
 export const COLD_START_RATINGS=5;
-export const EXCITE_GAMMA=.1,HIDDEN_GAMMA=.15,TAG_BONUS=.1;
+export const EXCITE_GAMMA=.1,HIDDEN_GAMMA=.15,TAG_BONUS=.1,CONTEXT_GAMMA=.1;
 export const MMR_POOL=120;
 const FACETS=Object.keys(FACET_WEIGHTS);
 
@@ -27,12 +27,18 @@ export function buildIndex(albums,definitions){
  const popRank=new Map();ranked.forEach((a,i)=>popRank.set(a.id,ranked.length>1?i/(ranked.length-1):.5));
  // 같은 인기도는 같은 백분위
  for(let i=0;i<ranked.length;){let j=i;while(j<ranked.length&&ranked[j].popularity===ranked[i].popularity)j++;const p=ranked.length>1?((i+j-1)/2)/(ranked.length-1):.5;for(let k=i;k<j;k++)popRank.set(ranked[k].id,p);i=j;}
+ // 상황 모델 점수(집중·느긋)는 확률이 0 근처에 몰려 있어 카탈로그 안 백분위로 바꿔 쓴다
+ const pct=key=>{const v=albums.filter(a=>a.situations?.[key]!=null).sort((x,y)=>x.situations[key]-y.situations[key]);const m=new Map();
+  for(let i=0;i<v.length;){let j=i;while(j<v.length&&v[j].situations[key]===v[i].situations[key])j++;const r=v.length>1?((i+j-1)/2)/(v.length-1):.5;for(let k=i;k<j;k++)m.set(v[k].id,r);i=j;}return m;};
+ const situationKeys=[...new Set(albums.flatMap(a=>Object.keys(a.situations||{})))],situationPct=Object.fromEntries(situationKeys.map(k=>[k,pct(k)]));
  const items=new Map();
  for(const a of albums){
   const z=stats.map(s=>a.features?.[s.id]==null?0:(a.features[s.id]-s.mean)/s.sd*s.w);
   items.set(a.id,{id:a.id,artistIds:a.artistIds||[],z,zz:z.reduce((s,x)=>s+x*x,0),
    facets:{style:styleOf(a),family:a.genreFamily||null,region:a.region||null,instrumentation:a.instrumentation||null},
-   popularity:popRank.has(a.id)?popRank.get(a.id):.5,excitement:a.excitement??.5});
+   popularity:popRank.has(a.id)?popRank.get(a.id):.5,excitement:a.excitement??.5,
+   // 장소·날씨 효과가 참조하는 점수: 신남 점수, 상황 모델 점수(집중·느긋), 곡 특성(밝기 등). 모두 0~1
+   scores:{...(a.features||{}),...Object.fromEntries(situationKeys.map(k=>[k,situationPct[k].get(a.id)??null])),excitement:a.excitement??null}});
  }
  return {items,dims:stats.length};
 }
@@ -102,7 +108,8 @@ export function rankAlbums({index,candidates,data,byId,filters={},source=[]}){
   // 콜드 스타트의 인기도 기준점: '숨겨진' 쪽으로 갈수록 인기도 우대를 줄여 끝(100)에서는 0
   const personal=u?personalScore(u,it,w):0,popular=(2*it.popularity-1)*(1-Math.max(0,hidden));
   const base=personalWeight*personal+(1-personalWeight)*popular;
-  const score=base+EXCITE_GAMMA*excite*(2*it.excitement-1)+HIDDEN_GAMMA*hidden*(1-2*it.popularity)+(filters.tag&&a.tags?.includes(filters.tag)?TAG_BONUS:0);
+  const context=(filters.contexts||[]).reduce((s,e)=>{const x=it.scores[e.score];return s+(x==null?0:CONTEXT_GAMMA*e.direction*(2*x-1));},0);
+  const score=base+context+EXCITE_GAMMA*excite*(2*it.excitement-1)+HIDDEN_GAMMA*hidden*(1-2*it.popularity)+(filters.tag&&a.tags?.includes(filters.tag)?TAG_BONUS:0);
   return {id:a.id,album:a,score,personal,coldStart:personalWeight<1};
  }).sort((x,y)=>y.score-x.score||x.id.localeCompare(y.id));
  // 콜드 스타트에는 취향 정보가 없으니 장르를 더 넓게 섞는다 (λ 0.6 쪽으로)

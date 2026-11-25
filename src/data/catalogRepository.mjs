@@ -69,6 +69,20 @@ export function popularOrder(){
  return POPULAR=new Map(ranked.map((x,i)=>[x.id,i]));
 }
 export const SEARCH_LIMIT=50;
+// 아티스트 페이지: 대표 앨범 = 참여 앨범을 인기도 순(없으면 콜드 스타트 순), 대표 곡 = 참여 곡을 곡 인기도 순
+// (곡 인기도가 없으면 앨범 인기도 → 수록 순서). 같은 앨범의 곡이 몰리지 않게 앨범당 2곡까지.
+export function artistOverview(artistId,{albums=6,tracks=10}={}){
+ const artist=ARTISTBYID[artistId];if(!artist)return null;
+ const order=popularOrder(),rank=id=>order.get(id)??Infinity;
+ const credited=new Set(ALBUMS.filter(a=>a.artistIds.includes(artistId)).map(a=>a.id));
+ const albumList=artist.albumIds.map(id=>BYID[id]).filter(Boolean)
+  .sort((x,y)=>Number(credited.has(y.id))-Number(credited.has(x.id))||(y.popularity??-1)-(x.popularity??-1)||rank(x.id)-rank(y.id));
+ const perAlbum=new Map();
+ const trackList=TRACKS.filter(t=>t.artistIds.includes(artistId))
+  .sort((x,y)=>(y.popularity??-1)-(x.popularity??-1)||(BYID[y.albumId].popularity??-1)-(BYID[x.albumId].popularity??-1)||x.position-y.position)
+  .filter(t=>{const n=perAlbum.get(t.albumId)||0;if(n>=2)return false;perAlbum.set(t.albumId,n+1);return true;});
+ return {artist,albums:albumList.slice(0,albums),tracks:trackList.slice(0,tracks),albumCount:albumList.length,trackCount:TRACKS.filter(t=>t.artistIds.includes(artistId)).length};
+}
 // 검색 화면 결과: 검색어·장르로 거른 뒤, 특성 목표가 있으면 특성 일치도 순, 없으면 콜드 스타트 순. 종류별 상위 limit 개.
 export function searchResults({query='',genre='전체',target={},limit=SEARCH_LIMIT}={}){
  const {albums,tracks,artists}=searchCatalog(query,genre);

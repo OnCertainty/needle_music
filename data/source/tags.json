@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "tags": [
     {
       "id": "rainy",
@@ -71,49 +71,83 @@
     "places": [
       {
         "label": "집",
-        "tagId": null
+        "tagId": null,
+        "effect": null,
+        "description": "취향만 반영해요. 따로 보정하지 않아요."
       },
       {
         "label": "카페",
-        "tagId": null
+        "tagId": null,
+        "effect": {
+          "score": "chill",
+          "direction": 1
+        },
+        "description": "느긋하고 편안한 곡을 조금 더 추천해요."
       },
       {
         "label": "산책길",
-        "tagId": "walk"
+        "tagId": "walk",
+        "effect": {
+          "score": "mood",
+          "direction": 1
+        },
+        "description": "밝은 분위기의 곡을 조금 더 추천해요."
       },
       {
         "label": "대중교통",
-        "tagId": "commute"
+        "tagId": "commute",
+        "effect": {
+          "score": "excitement",
+          "direction": 1
+        },
+        "description": "조금 더 신나는 곡을 추천해요."
       },
       {
         "label": "작업 공간",
-        "tagId": "focus"
+        "tagId": "focus",
+        "effect": {
+          "score": "focus",
+          "direction": 1
+        },
+        "description": "보컬이 적고 리듬이 일정한, 집중하기 좋은 곡을 조금 더 추천해요."
       }
     ],
     "weather": [
       {
         "label": "비 오는 날",
         "tagId": "rainy",
-        "energy": 25,
-        "mood": 40
+        "effect": {
+          "score": "excitement",
+          "direction": -1
+        },
+        "description": "차분한 곡을 조금 더 추천해요."
       },
       {
         "label": "맑은 날",
         "tagId": "sunny",
-        "energy": 60,
-        "mood": 75
+        "effect": {
+          "score": "excitement",
+          "direction": 1
+        },
+        "description": "조금 더 신나는 곡을 추천해요."
       },
       {
         "label": "흐린 날",
         "tagId": null,
-        "energy": 25,
-        "mood": 40
+        "effect": {
+          "score": "excitement",
+          "direction": -1
+        },
+        "description": "차분한 곡을 조금 더 추천해요."
       },
       {
         "label": "눈 오는 날",
         "tagId": null,
-        "energy": 25,
-        "mood": 40
+        "effect": {
+          "score": "excitement",
+          "direction": -1
+        },
+        "description": "차분한 곡을 조금 더 추천해요."
       }
     ]
   }

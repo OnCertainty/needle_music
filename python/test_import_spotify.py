@@ -179,6 +179,31 @@ class PopularityAndFacetTests(unittest.TestCase):
         self.assertIsNone(excitement(None, {'energy': 1.0}))
 
 
+class ContextTests(unittest.TestCase):
+    def test_real_contexts_have_effects_and_descriptions(self):
+        from catalog import load_tags
+        vocab = load_tags(ROOT / 'data/source')
+        situations = json.loads((ROOT / 'data/source/situation_models.json').read_text(encoding='utf8'))
+        self.assertEqual(set(situations), {'focus', 'chill'})
+        for kind in ('places', 'weather'):
+            for e in vocab['contexts'][kind]:
+                self.assertTrue(e.get('description'), e['label'])
+        places = {e['label']: e['effect'] for e in vocab['contexts']['places']}
+        self.assertIsNone(places['집'])
+        self.assertEqual(places['작업 공간'], {'score': 'focus', 'direction': 1})
+
+    def test_unknown_context_score_fails(self):
+        import shutil as sh, tempfile as tf
+        from catalog import load
+        with tf.TemporaryDirectory() as d:
+            src = Path(d) / 'src'; sh.copytree(ROOT / 'tests/fixtures/demo_source', src)
+            v = json.loads((src / 'tags.json').read_text(encoding='utf-8-sig'))
+            v['contexts']['places'][0]['effect'] = {'score': 'no-such-score', 'direction': 1}
+            (src / 'tags.json').write_text(json.dumps(v, ensure_ascii=False), encoding='utf8')
+            with self.assertRaises(ValueError):
+                load(src)
+
+
 class GenreFillTests(unittest.TestCase):
     def test_style_label_beats_instrumentation(self):
         from import_spotify import primary_genre
