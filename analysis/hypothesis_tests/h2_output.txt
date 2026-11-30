@@ -1,0 +1,37 @@
+BEFORE 색다른: new_style 0→100 0.253→0.456 holm p=9.8e-72 r=0.86 | changed@100 1.95 | ndcg cost +0.0189 | C1 True C2 False C3 True → FAIL
+BEFORE 신나는: excite 0→100 0.314→0.496 holm p=2.4e-67 r=0.87 | changed@100 2.11 | ndcg cost +0.0197 | C1 True C2 False C3 True → FAIL
+BEFORE 숨겨진: popularity 0→100 0.796→0.200 holm p=3.8e-83 r=0.87 | changed@100 5.59 | ndcg cost +0.0868 | C1 True C2 True C3 False → FAIL
+TUNE 색다른 {'lam1': 0.75, 'beta1': 0.5} changed 1.95 cost +0.0170 shift +0.194 
+TUNE 색다른 {'lam1': 0.75, 'beta1': 0.25} changed 3.18 cost +0.0962 shift +0.303 
+TUNE 색다른 {'lam1': 0.75, 'beta1': 0.0} changed 3.42 cost +0.1104 shift +0.346 
+TUNE 색다른 {'lam1': 0.7, 'beta1': 0.5} changed 2.51 cost +0.0185 shift +0.207 
+TUNE 색다른 {'lam1': 0.7, 'beta1': 0.25} changed 3.64 cost +0.0993 shift +0.316 
+TUNE 색다른 {'lam1': 0.7, 'beta1': 0.0} changed 3.87 cost +0.1127 shift +0.359 
+TUNE 색다른 {'lam1': 0.65, 'beta1': 0.5} changed 3.26 cost +0.0233 shift +0.220 PASS
+TUNE 색다른 {'lam1': 0.65, 'beta1': 0.25} changed 4.24 cost +0.1028 shift +0.330 
+TUNE 색다른 {'lam1': 0.65, 'beta1': 0.0} changed 4.35 cost +0.1168 shift +0.370 
+TUNE 색다른 {'lam1': 0.6, 'beta1': 0.5} changed 4.20 cost +0.0283 shift +0.237 PASS
+TUNE 색다른 {'lam1': 0.6, 'beta1': 0.25} changed 5.01 cost +0.1074 shift +0.346 
+TUNE 색다른 {'lam1': 0.6, 'beta1': 0.0} changed 5.15 cost +0.1171 shift +0.383 
+TUNE 색다른 {'lam1': 0.55, 'beta1': 0.5} changed 5.29 cost +0.0426 shift +0.255 PASS
+TUNE 색다른 {'lam1': 0.55, 'beta1': 0.25} changed 5.93 cost +0.1139 shift +0.360 
+TUNE 색다른 {'lam1': 0.55, 'beta1': 0.0} changed 5.93 cost +0.1189 shift +0.394 
+TUNE 신나는 {'gE': 0.1} changed 2.17 cost +0.0120 shift +0.184 
+TUNE 신나는 {'gE': 0.15} changed 2.92 cost +0.0254 shift +0.271 
+TUNE 신나는 {'gE': 0.2} changed 3.56 cost +0.0391 shift +0.345 PASS
+TUNE 신나는 {'gE': 0.25} changed 4.11 cost +0.0551 shift +0.403 
+TUNE 신나는 {'gE': 0.3} changed 4.54 cost +0.0702 shift +0.453 
+TUNE 신나는 {'gE': 0.4} changed 5.48 cost +0.1028 shift +0.544 
+TUNE 숨겨진 {'gH': 0.05} changed 3.04 cost +0.0303 shift -0.326 PASS
+TUNE 숨겨진 {'gH': 0.075} changed 4.02 cost +0.0500 shift -0.428 PASS
+TUNE 숨겨진 {'gH': 0.1} changed 4.69 cost +0.0644 shift -0.503 
+TUNE 숨겨진 {'gH': 0.125} changed 5.25 cost +0.0773 shift -0.562 
+TUNE 숨겨진 {'gH': 0.15} changed 5.70 cost +0.0906 shift -0.607 
+TUNE 숨겨진 {'gH': 0.2} changed 6.36 cost +0.1092 shift -0.675 
+TUNE 숨겨진 {'gH': 0.25} changed 6.80 cost +0.1236 shift -0.721 
+TUNE 숨겨진 {'gH': 0.3} changed 7.12 cost +0.1333 shift -0.754 
+TUNE 숨겨진 {'gH': 0.4} changed 7.53 cost +0.1495 shift -0.796 
+CHOSEN {'alpha0': 0.7, 'alpha1': 0.0, 'beta0': 0.5, 'beta1': 0.5, 'lam0': 0.85, 'lam1': 0.65, 'gE': 0.2, 'gH': 0.05}
+AFTER 색다른: new_style 0→100 0.280→0.504 holm p=2.9e-72 r=0.85 | changed@100 3.23 | ndcg cost +0.0169 | C1 True C2 True C3 True → PASS
+AFTER 신나는: excite 0→100 0.215→0.559 holm p=1.0e-69 r=0.87 | changed@100 3.59 | ndcg cost +0.0454 | C1 True C2 True C3 True → PASS
+AFTER 숨겨진: popularity 0→100 0.666→0.341 holm p=5.5e-83 r=0.87 | changed@100 3.01 | ndcg cost +0.0313 | C1 True C2 True C3 True → PASS

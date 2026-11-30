@@ -2,9 +2,18 @@ node_modules/
 .venv/
 __pycache__/
 *.pyc
-.env
-.env.local
 *.tmp
+
+# 비밀 값: 실제 값은 .env 나 환경 변수(GitHub Secrets 등)에만 둔다. 예시 파일만 커밋
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# 로컬 개발 도구 설정
+.claude/
 
 # 생성물: python/catalog.py build, npm run build 로 다시 만든다.
 # public/data/catalog.json 은 Python 없이 앱을 실행하기 위해 커밋한다.
@@ -13,3 +22,7 @@ dist/
 
 # 외부 원본 데이터셋(재배포하지 않음). 받는 방법은 README '카탈로그 데이터' 참고
 data/raw/
+
+# 백엔드 로컬 DB (python manage.py migrate · load_catalog 로 다시 만든다)
+backend/db.sqlite3
+backend/.dev_secret_key

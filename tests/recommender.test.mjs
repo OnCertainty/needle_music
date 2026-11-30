@@ -18,7 +18,7 @@ const rank=(data,filters={},source=[])=>rankAlbums({index,candidates:albums.filt
 
 // 슬라이더 변환
 assert.deepEqual(discoveryParams(0),{alpha:.7,lambda:.85});
-const far=discoveryParams(100);assert.equal(far.alpha,0);assert(Math.abs(far.lambda-.75)<1e-12);
+const far=discoveryParams(100);assert.equal(far.alpha,0);assert(Math.abs(far.lambda-.65)<1e-12);// 가설 검정 H2로 0.75 → 0.65
 assert.equal(centered(50),0);assert.equal(centered(0),-1);assert.equal(centered(100),1);assert.equal(centered(undefined),0);
 
 // 사용자 신호: 사용자 평균 보정, 우선순위(별점 > 내 취향 아님 > 관심 > 나중에)
@@ -33,15 +33,18 @@ assert.equal(centered(50),0);assert.equal(centered(0),-1);assert.equal(centered(
 
 // 콜드 스타트에서도 '숨겨진' 끝으로 가면 덜 알려진 앨범이 먼저
 {const list=rank(empty,{popular:100});assert(list[0].album.popularity<=20,`got ${list[0].album.popularity}`);}
-// 별점이 COLD_START_RATINGS 개 이상이면 개인화 점수만 쓴다
-{const ratings={r1:5,r2:4.5,p2:4,f2:1,j1:2};assert.equal(Object.keys(ratings).length,COLD_START_RATINGS);
+// 별점이 하나라도 있으면 개인화 점수만 쓴다 (가설 검정 H1)
+assert.equal(COLD_START_RATINGS,1);assert.equal(rank({...empty,ratings:{r1:5}})[0].coldStart,false,'one rating is enough');
+{const ratings={r1:5,r2:4.5,p2:4,f2:1,j1:2};
  const list=rank({...empty,ratings});assert.equal(list[0].coldStart,false);
  assert.equal(list.findIndex(x=>x.album.genreFamily==='록'),0,'rock lover gets rock first');
  const p=id=>list.find(x=>x.id===id).personal;assert(p('f1')<p('r3'),'folk (like the disliked f2) scores below rock');}
 
 // '숨겨진' 슬라이더: 오른쪽이면 덜 알려진 앨범이 위로
 {const ratings={r1:5,r2:4.5,p2:4,f2:1,j1:2};const meanPop=l=>l.slice(0,3).reduce((s,x)=>s+(x.album.popularity??50),0)/3;
- assert(meanPop(rank({...empty,ratings},{popular:100}))<meanPop(rank({...empty,ratings},{popular:0})));}
+ assert(meanPop(rank({...empty,ratings},{popular:100}))<=meanPop(rank({...empty,ratings},{popular:0})));
+ const sc=(f,id)=>rank({...empty,ratings},f).find(x=>x.id===id).score;// 가장 덜 알려진 미평가 앨범 r3(인기도 20)
+ assert(sc({popular:100},'r3')>sc({popular:50},'r3')&&sc({popular:50},'r3')>sc({popular:0},'r3'),'hidden slider raises obscure albums');}
 // '신나는' 슬라이더: 오른쪽이면 신나는 점수가 높은 앨범이 위로
 {const ratings={r1:5,r2:4.5,p2:4,f2:1,j1:2};const ex=l=>l.slice(0,3).reduce((s,x)=>s+x.album.excitement,0)/3;
  assert(ex(rank({...empty,ratings},{energy:100}))>=ex(rank({...empty,ratings},{energy:0})));}
@@ -59,4 +62,4 @@ assert.equal(centered(50),0);assert.equal(centered(0),-1);assert.equal(centered(
 // 유사도: 자기 자신과 1, 장르가 같으면 더 가깝다
 assert(Math.abs(albumSimilarity(index.items.get('r1'),index.items.get('r1'))-1)<1e-9);
 assert(albumSimilarity(index.items.get('r3'),index.items.get('r4'))>albumSimilarity(index.items.get('r3'),index.items.get('p2')));
-console.log('PASS recommender: slider mapping; user-mean signals and precedence; cold start popularity + genre mix; cold-start hidden gems; personal ranking after 5 ratings; hidden-gem slider; excitement slider; place/weather context effects; artist-aware MMR; anchor source; similarity.');
+console.log('PASS recommender: slider mapping; user-mean signals and precedence; cold start popularity + genre mix; cold-start hidden gems; personal ranking from the first rating; hidden-gem slider; excitement slider; place/weather context effects; artist-aware MMR; anchor source; similarity.');

@@ -104,13 +104,31 @@ feature_definitions.json의 features 배열에 id,label,enabled,weight,descripti
 - python/import_spotify.py: 원본 데이터셋 → data/source 변환
 - tests/fixtures/demo_source, tests/fixtures/catalog.json: 이전 가상 데모 12장. 데이터가 바뀌어도 테스트 결과가 같도록 파이프라인·UI 테스트에 사용 (`python python/catalog.py build --source tests/fixtures/demo_source --public tests/fixtures`로 재생성)
 
-SQLite는 생성 결과이므로 직접 수정하면 다음 build에서 덮어씁니다. CSV 여러 개를 앱이 직접 읽지 않고 검증된 JSON을 읽습니다. Python 서버는 필요 없습니다. 현재 JSON 전체 로딩/클라이언트 검색이며 대규모 서버 검색/페이지네이션 미구현입니다.
+SQLite는 생성 결과이므로 직접 수정하면 다음 build에서 덮어씁니다. CSV 여러 개를 앱이 직접 읽지 않고 검증된 JSON을 읽습니다. 앱 실행에 Python 서버는 필요 없습니다(로그인·서버 저장만 개인 기록 API 필요). 현재 JSON 전체 로딩/클라이언트 검색이며 대규모 서버 검색/페이지네이션 미구현입니다.
 
 ## 개인화 데이터
 localStorage needle-user-db-v3에 user,preferences,context,ratings,reviews,bookmarks,recommendationFeedback,playlists,playlistItems를 구분 저장. 플레이리스트 항목에 position. 카탈로그 본문은 저장하지 않음.
 온보딩 seedAlbumIds/평가와 오늘의 날씨/장소는 별도. 탐색 화면의 슬라이더는 저장하지 않는 일시 UI 상태입니다.
 기록 오류 시 자동 삭제/덮어쓰기하지 않고 오류 표시. 카탈로그 제거 음악의 기록은 숨기되 내보내기에 보존.
-별점 수정은 리뷰와 독립. 설정에서 JSON 내보내기. JSON 재가져오기 UI는 미구현. 로그인/서버 저장/다기기 동기화/공유 권한은 미구현. 로컬 user_id는 인증이 아닙니다.
+별점 수정은 리뷰와 독립. 설정에서 JSON 내보내기. JSON 재가져오기 UI는 미구현. 로그인하면 별점·감상 리뷰는 아래 개인 기록 API에 저장됩니다(관심·나중에·플레이리스트는 아직 브라우저에만). 공유 권한은 미구현.
+
+## 개인 기록 API (backend/, Django + DRF)
+회원가입·로그인과 앨범 별점·감상 리뷰를 서버 DB에 저장합니다. 서버를 켜지 않으면 앱은 예전처럼 브라우저에만 저장합니다.
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe manage.py migrate
+.\.venv\Scripts\python.exe manage.py load_catalog   # public/data/catalog.json 의 앨범을 DB에 (여러 번 실행해도 됨)
+.\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
+.\.venv\Scripts\python.exe manage.py test           # API 테스트
+```
+다른 창에서 `npm.cmd run dev` 를 켜면 Vite가 `/api` 요청을 8000번 서버로 넘깁니다. 설정 화면의 '계정'에서 가입·로그인합니다.
+- API 문서: http://127.0.0.1:8000/api/docs/ (코드에서 자동 생성), 관리 화면: /admin/ (`manage.py createsuperuser`)
+- 주요 API: `POST /api/auth/signup|login|logout/`, `GET·PATCH /api/auth/me/`(아이디 변경), `POST /api/auth/password/`(현재 비밀번호 + 새 비밀번호 확인), `GET /api/me/ratings/`, `PUT·DELETE /api/albums/{id}/rating/`, `GET·POST /api/me/reviews/?date=YYYY-MM-DD`, `PATCH·DELETE /api/me/reviews/{id}/`
+- 별점은 반 별 개수(1~10)를 정수로 저장하고, 사람+앨범 유일 제약과 범위 제약을 DB에 겁니다. 남의 기록은 404로 답합니다.
+- 로그인: Django 세션 쿠키(HttpOnly) + CSRF 헤더. 비밀번호는 해시로 저장. `DJANGO_SECRET_KEY` 는 환경 변수로 넣고, 개발 모드에서만 로컬 키 파일(`backend/.dev_secret_key`, 커밋 안 함)을 만들어 씁니다. `backend/db.sqlite3` 도 커밋하지 않습니다.
+- 로그인하면 서버의 별점·리뷰를 불러옵니다. 계정이 비어 있으면 이 브라우저의 별점·리뷰를 올립니다. 로그아웃·초기화하면 이 브라우저의 별점·리뷰만 비우고 서버 기록은 남습니다.
 
 ## 검색/분석
 ```powershell

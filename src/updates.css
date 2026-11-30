@@ -55,3 +55,9 @@
 
 /* 동그라미 아이콘 버튼: 브라우저 기본 padding 때문에 아이콘이 오른쪽으로 밀리던 문제 */
 .icon-btn{padding:0;box-sizing:border-box}
+/* 계정 (설정) */
+.account-form{display:grid;grid-template-columns:120px minmax(0,320px);justify-content:start;gap:10px 14px;align-items:center;padding:14px 0 4px}.account-form label{font-size:13px;font-weight:600;color:#36442f}.account-form .text-input{padding:9px 11px}.account-error{grid-column:2;margin:0;color:#b13d2b;font-size:12px}.account-actions{grid-column:2;display:flex;gap:8px}
+@media(max-width:600px){.account-form{grid-template-columns:1fr}.account-error,.account-actions{grid-column:1}}
+.login-cta{white-space:nowrap}.user-avatar{color:#2f4a26;padding:0}.user-avatar svg{display:block}.account-who{display:flex;gap:12px;align-items:flex-start}.account-who .avatar{flex:none;margin-top:2px}
+.account-form+.account-form{border-top:1px solid var(--line);margin-top:8px}.account-sub{grid-column:1/-1;font-size:15px;margin:4px 0 0}.account-hint{grid-column:2;margin:0;font-size:11.5px;color:var(--muted);line-height:1.6}
+@media(max-width:600px){.account-hint{grid-column:1}}

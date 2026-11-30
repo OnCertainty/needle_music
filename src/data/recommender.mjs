@@ -2,18 +2,23 @@
 // 1) 앨범 벡터 = [오디오 특성 z점수 × √가중치] + 스타일·계열·지역·편성 원-핫 × 가중치
 // 2) 사용자 벡터 = 신호(별점·관심·나중에·내 취향 아님) 가중합 → 코사인 점수
 // 3) 콜드 스타트: 별점이 COLD_START_RATINGS 개가 될 때까지 인기도 점수와 섞는다
+//    가설 검정 H1: 별점 1개로 만든 프로필도 인기도 혼합보다 NDCG@10 이 유의하게 높아(0.365 vs 0.260, p<1e-14)
+//    기준을 5개에서 1개로 낮췄다. 별점이 하나도 없을 때만 인기도 순서를 쓴다.
 // 4) 슬라이더 보정: '신나는'(excitement), '숨겨진'(popularity) — 가운데(50)면 영향 없음
 // 5) MMR 다양성 재정렬 + 아티스트 중복 제한
 export const FACET_WEIGHTS={style:.7,family:.5,region:.6,instrumentation:.3};
 export const REDUNDANCY_WEIGHTS={...FACET_WEIGHTS};// MMR 중복 판정은 슬라이더와 무관하게 고정
 export const SIGNAL_WEIGHTS={heart:.5,later:.05,notForMe:-.7};
-export const COLD_START_RATINGS=5;
-export const EXCITE_GAMMA=.1,HIDDEN_GAMMA=.15,TAG_BONUS=.1,CONTEXT_GAMMA=.1;
+export const COLD_START_RATINGS=1;
+// 가설 검정 H2: 슬라이더 끝에서 상위 10개 중 3개 이상 바뀌고(체감) 취향 비용(NDCG 하락) 0.05 이하가 되도록 조정
+//   '신나는' 0.1 → 0.2 (바뀐 앨범 2.1 → 3.6개), '숨겨진' 0.15 → 0.05 (취향 비용 0.087 → 0.031)
+export const EXCITE_GAMMA=.2,HIDDEN_GAMMA=.05,TAG_BONUS=.1,CONTEXT_GAMMA=.1;
 export const MMR_POOL=120;
 const FACETS=Object.keys(FACET_WEIGHTS);
 
-// '색다른' 슬라이더(0~100): 스타일 가중치 α 0.7→0, MMR λ 0.85→0.75 를 직선으로
-export function discoveryParams(distance){const t=Math.min(100,Math.max(0,Number(distance)||0))/100;return {alpha:.7*(1-t),lambda:.85-.1*t};}
+// '색다른' 슬라이더(0~100): 스타일 가중치 α 0.7→0, MMR λ 0.85→0.65 를 직선으로
+//   (가설 검정 H2: λ 끝값 0.75 에서는 상위 10개 중 1.95개만 바뀌어 0.65 로 넓혔다 → 3.2개, 취향 비용 0.017)
+export function discoveryParams(distance){const t=Math.min(100,Math.max(0,Number(distance)||0))/100;return {alpha:.7*(1-t),lambda:.85-.2*t};}
 // 가운데 50 = 0, 0 = −1, 100 = +1
 export const centered=v=>{const n=Number(v);return Number.isFinite(n)&&v!==''&&v!=null?Math.min(1,Math.max(-1,(n-50)/50)):0;};
 
